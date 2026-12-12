@@ -1,3 +1,4 @@
+import {operatingStore} from '../operatingStores.js';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {websiteApi} from './api.js';
 import {MENU_GROUPS,REGIONS,emptyStore,normalize,methods,validateStore} from './model.js';
@@ -29,7 +30,7 @@ export default function WebsiteApp({user,role,onSignOut,internalStores=[],api=we
   observer.observe(node);return()=>observer.disconnect();
  },[tab]);
  const editable=['admin','editor'].includes(role);
- const refresh=useCallback(async()=>{setLoading(true);setError('');try{const [s,m]=await Promise.all([api.loadStores(),api.loadMenus()]);setRows(s);setMenus(m);}catch(e){setError(e.message);}finally{setLoading(false);}},[api]);
+ const refresh=useCallback(async()=>{setLoading(true);setError('');try{const [s,m]=await Promise.all([api.loadStores(),api.loadMenus()]);setRows(s.filter(operatingStore));setMenus(m);}catch(e){setError(e.message);}finally{setLoading(false);}},[api]);
  useEffect(()=>{refresh();},[refresh]);
  const filtered=useMemo(()=>rows.filter(r=>(!query||normalize(r.data.name+' '+r.data.address).includes(normalize(query)))&&(!region||r.data.region===region)&&(status===''||r.data.visible===(status==='shown'))),[rows,query,region,status]);
  async function changeVisibility(){setBusy(true);setError('');try{await api.saveStore(visibility,{...visibility.data,visible:!visibility.data.visible},visibility.internal_store_id);setMessage((visibility.data.visible?'Đã ẩn ':'Đã hiển thị ')+visibility.data.name+' trên website.');setVisibility(null);await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}

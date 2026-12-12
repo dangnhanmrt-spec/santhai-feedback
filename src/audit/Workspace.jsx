@@ -1,3 +1,4 @@
+import {operatingStore} from '../operatingStores.js';
 import {useEffect,useState} from 'react';
 import {backupRequest,loadAudit} from './api.js';
 import {monday,addDays,percent,summarize,vietnamDate} from './metrics.js';
@@ -29,7 +30,7 @@ export function ModuleSwitcher({access,user,selected,onSelect}) {
 export function CompactOverview({access,stores,feedbacks,onSelect}){
  const [week,setWeek]=useState(monday(vietnamDate()));const [data,setData]=useState(null);const [error,setError]=useState('');const end=addDays(week,6);
  useEffect(()=>{let alive=true;setData(null);setError('');if(access.audit)loadAudit(week,end).then(d=>{if(alive)setData(d);}).catch(e=>{if(alive)setError(e.message);});return()=>{alive=false;};},[week,end,access.audit]);
- const f=feedbacks.filter(f=>f.date>=week&&f.date<=end);const s=data?summarize((data.auditStores||[]).filter(inAuditScope),data.inspections,data.hygiene,data.categories):null;
+ const f=feedbacks.filter(f=>f.date>=week&&f.date<=end);const s=data?summarize((data.auditStores||[]).filter(operatingStore).filter(inAuditScope),data.inspections,data.hygiene,data.categories):null;
  const counts={};for(const x of f)counts[x.storeId]=(counts[x.storeId]||0)+1;
  return <main className="audit-app"><div className="audit-title"><div><h1>Tổng quan chất lượng</h1><div className="audit-muted">Tóm tắt hai bộ phận · Chi tiết xem tại từng phần</div></div><input type="date" aria-label="Tuần tổng quan" value={week} onChange={e=>{if(e.target.value)setWeek(monday(e.target.value));}}/></div><div className="audit-muted">{week} – {end}</div>{error&&<div className="audit-message error">{error}</div>}<div className="audit-grid2">
  {access.feedback&&<section className="audit-panel"><h2>Feedback khách hàng</h2><div className="audit-cards" style={{gridTemplateColumns:'1fr 1fr'}}><div><div className="audit-muted">Tổng feedback</div><div style={{fontSize:30}}>{f.length}</div></div><div><div className="audit-muted">CH từ 3 lỗi/tuần</div><div style={{fontSize:30}}>{Object.values(counts).filter(n=>n>=3).length}</div></div></div><div className="audit-muted">{f.filter(x=>['Vật thể lạ trong sản phẩm','Thái độ/chất lượng phục vụ','Chất lượng sản phẩm'].includes(x.errorType)).length} lỗi nghiêm trọng</div><button className="audit-btn" onClick={()=>onSelect('feedback')} style={{marginTop:15}}>Mở Feedback →</button></section>}

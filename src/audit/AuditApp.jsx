@@ -1,3 +1,4 @@
+import {operatingStore} from '../operatingStores.js';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from '../supabaseAuth.js';
 import {addDays,monday,percent,periodFor,summarize,vietnamDate} from './metrics.js';
@@ -50,7 +51,7 @@ export default function AuditApp({stores:initialStores,user,role,onSignOut}){
  const requestSeq=useRef(0);
  const load=useCallback(async()=>{const seq=++requestSeq.current;if(!period.start||!period.end||period.end<period.start){setError('Ngày kết thúc phải từ ngày bắt đầu.');setLoading(false);return;}setLoading(true);setError('');try{const result=await loadAudit(period.start,period.end);if(seq===requestSeq.current)setData(result);}catch(e){if(seq===requestSeq.current)setError(e.message);}finally{if(seq===requestSeq.current)setLoading(false);}},[period.start,period.end]);
  useEffect(()=>{load();},[load]);
- const stores=useMemo(()=>{const regions=Object.fromEntries(initialStores.map(s=>[s.region_id,{regionName:s.regionName||s.region_id,regionColor:s.regionColor}]));return (data.auditStores||initialStores).map(s=>({...s,...regions[s.region_id],regionName:regions[s.region_id]?.regionName||s.region_id}));},[data.auditStores,initialStores]);
+ const stores=useMemo(()=>{const regions=Object.fromEntries(initialStores.map(s=>[s.region_id,{regionName:s.regionName||s.region_id,regionColor:s.regionColor}]));return (data.auditStores||initialStores).filter(operatingStore).map(s=>({...s,...regions[s.region_id],regionName:regions[s.region_id]?.regionName||s.region_id}));},[data.auditStores,initialStores]);
  const regions=useMemo(()=>[...new Set(stores.map(s=>s.regionName||s.region_id))].sort(),[stores]);
  const shownStores=useMemo(()=>reportStores(stores,{history:tab==='history',includeHidden:includeInactive}).filter(s=>(!region||(s.regionName||s.region_id)===region)&&(!query||s.name.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))),[stores,region,query,includeInactive,tab]);
  const ids=useMemo(()=>new Set(shownStores.map(s=>s.id)),[shownStores]);

@@ -1,3 +1,4 @@
+import {operatingStore} from './operatingStores.js';
 import { useState, useEffect, useMemo, useCallback } from "react";
 import WebsiteApp from "./website/WebsiteApp.jsx";
 import AuditApp, { AccessManager } from "./audit/AuditApp.jsx";
@@ -142,6 +143,7 @@ const CRITICAL_TYPES = [
 ];
 
 // Flatten stores map
+for (const region of REGIONS) region.stores=region.stores.filter(operatingStore);
 const STORE_MAP = {};
 const ALL_STORES = [];
 REGIONS.forEach(r => {
@@ -1356,7 +1358,7 @@ function StoreManager({ onStoresChanged, user }) {
     setLoading(true);
     try {
       const data = await loadStores();
-      setLocalStores(data || []);
+      setLocalStores((data || []).filter(operatingStore));
     } catch (e) { console.warn("[StoreManager] loadStores:", e); }
     setLoading(false);
     try { onStoresChanged(); } catch(e) {}
@@ -1477,8 +1479,13 @@ export default function App() {
   const [userRole, setUserRole] = useState(null);
   const [access, setAccess] = useState({});
   const [workspace, setWorkspace] = useState(() => ["feedback","audit","website","overview","backup"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "feedback");
-  const [feedbacks, setFeedbacks] = useState([]);
-  const [stores, setStores] = useState([]);
+  const [allFeedbacks, setFeedbacks] = useState([]);
+  const [sourceStores, setStores] = useState([]);
+  const stores = useMemo(()=>sourceStores.filter(s=>s.active!==false&&operatingStore(s)),[sourceStores]);
+  const feedbacks = useMemo(()=>{
+    const ids=new Set(stores.map(s=>s.id));
+    return allFeedbacks.filter(f=>ids.has(f.storeId));
+  },[allFeedbacks,stores]);
   const [tab, setTab] = useState("dashboard");
   const [dbStatus, setDbStatus] = useState("local");
 
