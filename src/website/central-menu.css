@@ -1,6 +1,6 @@
 .mt-nav,.mt-line,.mt-flex,.mt-filters,.mt-row,.mt-identity,.mt-product,.mt-levels{display:flex;align-items:center;gap:10px}
 .mt-nav{margin:16px 0 20px;gap:6px}
-.mt-nav .audit-btn[aria-pressed=true],.mt-form .audit-btn[aria-pressed=true]{color:#9be6ff!important;background:#113854!important;border-color:#318bb8!important}
+.mt-nav .audit-btn[aria-pressed=true],.mt-dialog .audit-btn[aria-pressed=true]{color:#9be6ff!important;background:#113854!important;border-color:#318bb8!important}
 .mt-line,.mt-flex,.mt-filters{flex-wrap:wrap}
 .mt-line{justify-content:space-between}
 .mt-menu h1{font-size:21px;margin:0 0 5px}

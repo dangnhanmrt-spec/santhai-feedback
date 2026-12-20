@@ -3,6 +3,11 @@ import {normalize} from './model.js'
 import Cup from './CentralCup.jsx'
 import './central-menu.css'
 
+const sameData=(a,b)=>{
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+ return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&sameData(a[k],b[k]))
+}
 const sizes=['M','L','XL'],sugars=['100%','70%','50%','30%','0%'],iceLevels=[...sugars,'Đá riêng']
 const statuses={active:'Đang bán',paused:'Tạm ngưng',hidden:'Đã ẩn'}
 const money=v=>v==null?'—':v.toLocaleString('vi-VN')+'đ'
@@ -24,16 +29,21 @@ function Price({value,onChange,min=0,label}){
 function Checks({title,list,values,onChange}){
  return <div className="mt-levels"><b>{title}</b><div className="mt-flex">{list.map(x=><label key={x}><input type="checkbox" checked={values.includes(x)} onChange={()=>onChange(change(values,x))}/>{x}</label>)}</div></div>
 }
-function Product({d,p,patch,stores,upload,preview}){
- const [size,setSize]=useState(()=>sizes.find(k=>p.prices[k]!=null))
+function Product({d,p,patch,stores,upload,preview,size,setSize,read}){
+ const removed=useRef({})
  const o=p.options[size],enabled=sizes.filter(k=>p.prices[k]!=null)
  const option=update=>patch({...p,options:{...p.options,[size]:{...o,...update}}})
  function toggle(k){
   const prices={...p.prices},options={...p.options}
   if(prices[k]!=null){
    if(enabled.length===1)return
+   removed.current[k]={price:prices[k],options:options[k]}
    delete prices[k];delete options[k];if(size===k)setSize(Object.keys(prices)[0])
-  }else{prices[k]='';options[k]=structuredClone(o);setSize(k)}
+   }else{
+   prices[k]=removed.current[k]?.price??''
+   options[k]=removed.current[k]?.options??structuredClone(o)
+   setSize(k)
+  }
   patch({...p,prices,options})
  }
  const opts=d.toppings.map((t,i)=>({...t,i})).sort((a,b)=>a.price-b.price||a.i-b.i)
@@ -53,7 +63,7 @@ function Product({d,p,patch,stores,upload,preview}){
  {enabled.includes(k)?<Price min={1} label={'Giá size '+k} value={p.prices[k]} onChange={v=>patch({...p,prices:{...p.prices,[k]:v}})}/>:<span className="audit-muted">Không bán</span>}
  </div>)}</div>
  <div className="mt-line"><h3>Tùy chọn theo size</h3>
- <div className="mt-flex">{enabled.map(k=><button type="button" className="audit-btn" key={k} aria-pressed={size===k} onClick={()=>setSize(k)}>Size {k}</button>)}</div></div>
+ {!read&&<div className="mt-flex">{enabled.map(k=><button type="button" className="audit-btn" key={k} aria-pressed={size===k} onClick={()=>setSize(k)}>Size {k}</button>)}</div>}{read&&<b>Size {size}</b>}</div>
  <Checks title="Đường" list={sugars} values={o.sugar} onChange={sugar=>option({sugar})}/>
  {!o.sugar.length&&<div className="audit-muted">Công thức cố định, khách không chọn đường.</div>}
  <Checks title="Đá" list={iceLevels} values={o.ice} onChange={ice=>option({ice})}/>
@@ -65,29 +75,28 @@ function Product({d,p,patch,stores,upload,preview}){
  </>
 }
 
-function ManageGroups({data:d,set}){
+function ManageGroups({data:d,set,labels,rename}){
  const [next,input]=useState('')
- const rename=(i,name)=>{
-  const old=d.groups[i]
-  set({...d,groups:d.groups.map((v,j)=>i===j?name:v),products:d.products.map(p=>p.group===old?{...p,group:name}:p),banner:d.banner?.group===old?{...d.banner,group:name}:d.banner})
- }
- return <><p className="audit-muted">Đặc biệt luôn đứng đầu. Chọn một nhóm để sắp xếp thứ tự món.</p>
+ const exists=key=>d.groups.some(g=>normalize(g)===normalize(key)||normalize(labels.get(g)??g)===normalize(key))
+ return <><p className="audit-muted">Đặc biệt luôn đứng đầu. Để sắp xếp món, chọn nhóm ở bộ lọc bên ngoài rồi bấm “Sắp xếp món”.</p>
  {d.groups.map((g,i)=><div className="mt-row" key={i}>
-  <input className="mt-grow" aria-label={'Nhóm '+(i+1)} required value={g} maxLength={60} disabled={!i} onChange={e=>rename(i,e.target.value)}/>
+  <input className="mt-grow" aria-label={'Nhóm '+(i+1)} required value={labels.get(g)??g} maxLength={60} disabled={!i} onChange={e=>rename(new Map(labels).set(g,e.target.value))}/>
   <span>{d.products.filter(x=>x.group===g).length} món</span>
   <button type="button" className="audit-btn" aria-label={'Đưa lên '+g} disabled={i<2} onClick={()=>set({...d,groups:move(d.groups,i,i-1)})}>↑</button>
   <button type="button" className="audit-btn" aria-label={'Đưa xuống '+g} disabled={!i||i===d.groups.length-1} onClick={()=>set({...d,groups:move(d.groups,i,i+1)})}>↓</button>
-  {i>0&&!d.products.some(x=>x.group===g)&&d.banner?.group!==g&&<button type="button" className="audit-btn" onClick={()=>set({...d,groups:d.groups.filter(x=>x!==g)})}>Bỏ</button>}
+  {i>0&&!d.products.some(x=>x.group===g)&&d.banner?.group!==g&&<button type="button" className="audit-btn" onClick={()=>{const copy=new Map(labels);copy.delete(g);rename(copy);set({...d,groups:d.groups.filter(x=>x!==g)})}}>Bỏ</button>}
  </div>)}
- <div className="mt-row"><input className="mt-grow" aria-label="Tên nhóm mới" placeholder="Tên nhóm mới" maxLength={60} value={next} onChange={e=>input(e.target.value)}/><button type="button" className="audit-btn" disabled={!next.trim()||d.groups.some(g=>normalize(g)===normalize(next))} onClick={()=>{set({...d,groups:[...d.groups,next.trim()]});input('')}}>Thêm nhóm</button></div>
+ <div className="mt-row"><input className="mt-grow" aria-label="Tên nhóm mới" placeholder="Tên nhóm mới" maxLength={60} value={next} onChange={e=>input(e.target.value)}/><button type="button" className="audit-btn" disabled={!next.trim()||exists(next)} onClick={()=>{set({...d,groups:[...d.groups,next.trim()]});input('')}}>Thêm nhóm</button></div>
  </>
 }
 
 function Toppings({data:d,set}){
  const [next,input]=useState('')
+ const [order]=useState(()=>new Map([...d.toppings].sort((a,b)=>a.price-b.price).map((t,i)=>[t.name,i])))
+ const items=[...d.toppings].sort((a,b)=>(order.get(a.name)??order.size)-(order.get(b.name)??order.size))
  const patch=(t,x)=>set({...d,toppings:d.toppings.map(a=>a===t?{...a,...x}:a)})
  return <><p className="audit-muted">Giá áp dụng cho tất cả món dùng topping này. Chọn topping cho từng size trong phần sửa món.</p>
- {d.toppings.map(t=><div className="mt-row mt-top" key={t.name}><label className="mt-grow"><input type="checkbox" checked={t.active} onChange={e=>patch(t,{active:e.target.checked})}/>{t.name}</label>
+ {items.map(t=><div className="mt-row mt-top" key={t.name}><label className="mt-grow"><input type="checkbox" checked={t.active} onChange={e=>patch(t,{active:e.target.checked})}/>{t.name}</label>
  <Price label={'Giá '+t.name} value={t.price} onChange={price=>patch(t,{price})}/> đ</div>)}
  <div className="mt-row"><input className="mt-grow" placeholder="Tên topping mới" aria-label="Tên topping mới" maxLength={65} value={next} onChange={e=>input(e.target.value)}/><button className="audit-btn" type="button" disabled={!next.trim()||d.toppings.some(t=>normalize(t.name)===normalize(next))} onClick={()=>{set({...d,toppings:[...d.toppings,{name:next.trim(),price:'',active:true}]});input('')}}>Thêm topping</button></div></>
 }
@@ -108,13 +117,14 @@ async function optimize(file,width){
 const headings={groups:'Nhóm món',top:'Topping mua thêm',banner:'Banner trên trang chọn món',sort:'Sắp xếp món',log:'Lịch sử menu Miền Trung'}
 function Edit({api,row,edit,editable,stores,Dialog,close,saved}){
  const [data,set]=useState(()=>structuredClone(row.data)),[busy,working]=useState(false),[error,fail]=useState(''),[file,upload]=useState(null),[preview,show]=useState('')
- const ref=useRef(null)
+ const [labels,rename]=useState(()=>new Map())
  useEffect(()=>{if(!file){show('');return}const url=URL.createObjectURL(file);show(url);return()=>URL.revokeObjectURL(url)},[file])
  const {kind,id,group}=edit
  const p=data.products.find(x=>x.id===id)
+ const [size,setSize]=useState(()=>sizes.find(k=>p?.prices[k]!=null))
  const patch=item=>set({...data,products:data.products.map(x=>x.id===id?item:x)})
  const read=!editable||kind==='log'
- const dirty=!!file||JSON.stringify(data)!==JSON.stringify(row.data)
+ const dirty=!!file||data.groups.some(g=>labels.has(g)&&labels.get(g).trim()!==g)||!sameData(data,row.data)
  function quit(){if(!busy&&(read||!dirty||window.confirm('Bỏ các thay đổi chưa lưu?')))close()}
  const options=data.groups.filter(g=>g!=='Đặc biệt')
  const banner=data.banner||{title:'',group:options[0],image:''}
@@ -136,20 +146,28 @@ function Edit({api,row,edit,editable,stores,Dialog,close,saved}){
      if(!(item.options[k].limit>=1&&item.options[k].limit<=30))throw Error('Kiểm tra giới hạn topping size '+k+'.')
     }
    }
+   if(kind==='groups'){
+    const label=g=>(labels.get(g)??g).trim()
+    d.groups=d.groups.map(label)
+    d.products=d.products.map(p=>({...p,group:label(p.group)}))
+    if(d.banner)d.banner.group=label(d.banner.group)
+   }
    if(kind==='groups'&&(new Set(d.groups.map(normalize)).size!==d.groups.length||d.groups.some(x=>!x.trim())))throw Error('Tên nhóm không được để trống hoặc trùng nhau.')
    if(kind==='banner'&&d.banner&&(!d.banner.title.trim()||(!file&&!d.banner.image)))throw Error('Cần có ảnh và tiêu đề banner.')
    if(file){
     const dest=kind==='item'?item:d.banner
     dest.image=await api.upload(await optimize(file,item?640:1440),'central')
    }
+   if(sameData(d,row.data)){close();return}
    saved(await api.saveOrderMenu(row.version,d))
   }catch(e){fail(e.message);working(false)}
  }
  return <Dialog title={headings[kind]||(edit.newItem?'Thêm món':(editable?'Sửa món':'Chi tiết món'))+' · Miền Trung'} busy={busy} onClose={quit} className="mt-dialog">
- {kind==='log'?<MenuLog api={api}/>:<form onSubmit={save} ref={ref}>
+ {kind==='log'?<MenuLog api={api}/>:<form onSubmit={save}>
+ {kind==='item'&&read&&<div className="mt-flex" style={{padding:'14px 20px 0'}}>Xem tùy chọn {sizes.filter(k=>p.prices[k]!=null).map(k=><button type="button" className="audit-btn" key={k} aria-pressed={size===k} onClick={()=>setSize(k)}>Size {k}</button>)}</div>}
  <fieldset className="wa-dialog-body mt-form" disabled={read||busy}>
- {kind==='item'&&<Product {...{p,patch,stores,upload,preview}} d={data}/>}
- {kind==='groups'&&<ManageGroups data={data} set={set}/>}
+ {kind==='item'&&<Product {...{p,patch,stores,upload,preview,size,setSize,read}} d={data}/>}
+ {kind==='groups'&&<ManageGroups data={data} set={set} labels={labels} rename={rename}/>}
  {kind==='top'&&<Toppings data={data} set={set}/>}
  {kind==='sort'&&<><h3>{group}</h3>{groupRows.map((x,i)=><div className="mt-row" key={x.id}><span className="mt-grow">{i+1}. {x.name}</span>{[-1,1].map(n=><button className="audit-btn" type="button" key={n} disabled={!groupRows[i+n]} aria-label={(n===1?'Đưa xuống ':'Đưa lên ')+x.name} onClick={()=>shift(i,n)}>{n===1?'↓':'↑'}</button>)}</div>)}</>}
  {kind==='banner'&&<><h3>Chiến dịch đang hiển thị</h3>
