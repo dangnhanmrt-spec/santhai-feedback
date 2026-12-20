@@ -2,6 +2,13 @@ import {supabase} from '../supabaseAuth.js';
 import {historyQuery} from './model.js';
 async function result(request){const {data,error}=await request;if(error)throw new Error(error.code==='23505'?'Link Maps hoặc mã nội bộ đã được dùng cho một cửa hàng khác.':error.message);return data;}
 export const websiteApi={
+ orderMenu:()=>result(supabase.from('website_order_menus').select('data,updated_at,version').eq('id','central').single()),
+ orderLog:()=>result(supabase.from('website_order_menu_history').select('version,changed_at,actor,summary').eq('menu_id','central').order('version',{ascending:false}).limit(50)),
+ async saveOrderMenu(version,data){
+  const row=await result(supabase.from('website_order_menus').update({data}).eq('id','central').eq('version',version).select('data,updated_at,version').maybeSingle())
+  if(!row)throw Error('Menu đã được cập nhật ở nơi khác hoặc quyền sửa đã thay đổi. Đóng và tải lại menu trước khi sửa tiếp.')
+  return row
+ },
  loadStores:()=>result(supabase.from('website_store_profiles').select('*').order('updated_at',{ascending:false})),
  loadMenus:()=>result(supabase.from('website_menus').select('*').order('id')),
  async saveStore(row,data,internalId){

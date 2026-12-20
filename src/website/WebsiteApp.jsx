@@ -5,6 +5,7 @@ import {MENU_GROUPS,REGIONS,emptyStore,normalize,methods,validateStore} from './
 import WebsiteHistory from './WebsiteHistory.jsx';
 import AccountPermissions, {AccountPermissionDetail} from '../access/AccountPermissions.jsx';
 import './website.css';
+import CentralMenu from './CentralMenu.jsx';
 
 const OWNER='dangnhan.mrt@gmail.com';
 const date=t=>new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'});
@@ -126,7 +127,14 @@ function StoreForm({row,rows,internalStores,editable,api,onSaved,onClose}){
   </form>
  </Dialog>;
 }
-function MenuManager({rows,menus,loading,editable,api,onSaved}){
+function MenuManager(props){
+ const [section,setSection]=useState('order')
+ return <><div className="mt-nav" role="group" aria-label="Loại menu">
+ {['order','images'].map((key,i)=><button className="audit-btn" key={key} aria-pressed={section===key} onClick={()=>setSection(key)}>{i?'Menu hình ảnh':'Menu đặt hàng'}</button>)}
+ </div>
+ {section==='order'?<CentralMenu {...props} Dialog={Dialog}/>:<ImageMenus {...props}/>}</>
+}
+function ImageMenus({rows,menus,loading,editable,api,onSaved}){
  const [editing,setEditing]=useState(null);
  return <><div className="audit-page-heading"><div><h1>Menu cửa hàng</h1><div className="audit-muted">Thay ảnh theo nhóm, tự áp dụng cho các cửa hàng cùng nhóm.</div></div></div><div className="audit-grid2">{menus.map(m=><section className="audit-panel wa-menu-card" key={m.id}><div className="wa-name-row"><h2>{MENU_GROUPS[m.id]}</h2><span className="audit-pill">{rows.filter(r=>r.data.menu_group===m.id&&r.data.visible).length} cửa hàng hiển thị</span></div><img src={m.images[0].src} alt={m.images[0].alt}/><div className="audit-muted">{m.images.length} ảnh · Cập nhật {date(m.updated_at)}</div><div className="audit-inline"><a className="audit-btn" href={m.images[0].src} target="_blank" rel="noreferrer">Xem ảnh gốc ↗</a>{editable&&<button className="audit-btn primary" onClick={()=>setEditing(m)}>Cập nhật menu</button>}</div></section>)}</div>{loading&&<div className="audit-empty">Đang tải menu...</div>}{editing&&<MenuEditor row={editing} api={api} onClose={()=>setEditing(null)} onSaved={async()=>{setEditing(null);await onSaved();}}/>}</>;
 }

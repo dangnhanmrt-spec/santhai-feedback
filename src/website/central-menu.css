@@ -1,0 +1,88 @@
+.mt-nav,.mt-line,.mt-flex,.mt-filters,.mt-row,.mt-identity,.mt-product,.mt-levels{display:flex;align-items:center;gap:10px}
+.mt-nav{margin:16px 0 20px;gap:6px}
+.mt-nav .audit-btn[aria-pressed=true],.mt-form .audit-btn[aria-pressed=true]{color:#9be6ff!important;background:#113854!important;border-color:#318bb8!important}
+.mt-line,.mt-flex,.mt-filters{flex-wrap:wrap}
+.mt-line{justify-content:space-between}
+.mt-menu h1{font-size:21px;margin:0 0 5px}
+.mt-menu .audit-btn,.mt-dialog .audit-btn{white-space:nowrap;min-height:36px}
+.mt-filters{margin:18px 0 0;background:#111e30;border:1px solid #2b3b50;padding:12px;border-radius:12px 12px 0 0}
+.mt-filters input[type=search]{width:min(330px,100%);flex:1 1 220px;max-width:390px}
+.mt-filters select{width:auto;max-width:100%}
+.mt-link,.mt-identity{border:0;background:none;text-align:left;color:#85d8ff;cursor:pointer;font-family:inherit;font-size:13px}
+.mt-filters .mt-link{margin-left:auto}
+.mt-scroll{max-height:max(340px,calc(100dvh - 388px));overflow:auto;scrollbar-color:#52647b #0c1624;border:1px solid #2b3b50;border-top:0;border-radius:0 0 12px 12px}
+.mt-scroll .audit-table{width:100%;min-width:840px;font-variant-numeric:tabular-nums;border-spacing:0}
+.mt-scroll .audit-table th{position:sticky;top:0;z-index:2;background:#1b2d45;color:#dbe7f6}
+.mt-scroll .audit-table :is(td,th){text-align:left;padding:10px 14px;font-size:13px;vertical-align:middle}
+.mt-scroll .audit-table td{background:#101b2c;border-bottom:1px solid #253348;white-space:normal}
+.mt-scroll .audit-table tr:hover td{background:#15263b}
+.mt-scroll .audit-table :is(td,th):nth-child(n+3):nth-child(-n+5){text-align:right;font-weight:550;white-space:nowrap}
+.mt-scroll .audit-table :is(td,th):nth-child(6){padding-left:32px}
+.mt-scroll td:first-child{width:35%}
+.mt-scroll td:last-child{width:78px;text-align:right}
+.mt-menu .mt-identity{font-size:14px!important;line-height:1.5;white-space:normal;color:#eff6ff;padding:0;gap:14px;font-weight:550;overflow-wrap:anywhere}
+.mt-identity:hover{color:#7dd3fc}
+.mt-menu small,.mt-toppings small{display:block;font-size:12px;color:#afc0d2;font-weight:400;margin-top:3px}
+.mt-menu .mt-mobile{display:none}
+.mt-cup{width:50px;height:52px;display:grid;place-items:center;flex-shrink:0;border-radius:9px;overflow:hidden}
+.mt-cup>img{width:100%;height:100%;object-fit:contain;min-height:0}
+.mt-cup>span{overflow:hidden;position:relative;display:block;height:92%}
+.mt-group{display:inline-block;font-size:12px;font-weight:500;color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent);border-radius:6px;padding:5px 9px;overflow-wrap:anywhere}
+.mt-group.g0{--tone:#f6d486}.mt-group.g1{--tone:#c9b4ff}.mt-group.g2{--tone:#79e5c0}.mt-group.g3{--tone:#ffbccc}.mt-group.g4{--tone:#7dd3fc}.mt-group.g5{--tone:#c4e986}
+.mt-state{color:#b6c3d6;white-space:nowrap}.mt-state.active{color:#79e3b2}.mt-state.paused{color:#f4d07f}.mt-state:before{content:'●';font-size:9px;margin-right:7px}
+.mt-dialog.wa-dialog{width:min(760px,calc(100% - 28px));scroll-padding:80px 0 100px}
+.mt-dialog .mt-form{padding:18px 24px 24px}
+.mt-dialog .mt-row{padding:10px 0;border-bottom:1px solid #29394b;overflow-wrap:anywhere}
+.mt-row .mt-grow{flex:1;min-width:0}
+.mt-dialog .mt-top input[type=number]{width:116px;text-align:right}
+.mt-dialog .mt-form label{display:flex;gap:6px;flex-direction:column;color:#ccd9ea;font-weight:450}
+.mt-dialog label:has(input[type=checkbox]),.mt-dialog label.mt-limit{align-items:center;flex-direction:row;cursor:pointer}
+.mt-dialog input[type=checkbox]{width:17px;height:17px;min-height:17px;margin:0 2px 0 0;padding:0;accent-color:#38bdf8;flex:none}
+.mt-dialog .mt-form :is(input:not([type=checkbox]),select){width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #394b64;background:#0d1728;border-radius:7px;color:#edf4ff;font-family:inherit}
+.mt-dialog .mt-form .mt-limit input{width:70px}
+.mt-dialog .mt-form .mt-top input[type=number]{width:112px}
+.mt-form .mt-flex{gap:10px 18px}
+.mt-grid,.mt-sizes{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mt-wide{grid-column:1/-1}
+.mt-product{gap:20px;align-items:flex-start}
+.mt-product>div:first-child{text-align:center;max-width:126px}
+.mt-product .mt-grid{flex:1}
+.mt-product .mt-cup{width:120px;height:136px;margin:0 auto 8px}
+.mt-dialog .mt-form label.mt-file{position:relative;background:#213951;border-radius:7px;padding:7px;color:#98e2ff;cursor:pointer;overflow:hidden}
+.mt-dialog .mt-form .mt-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.mt-file:focus-within{outline:2px solid #38bdf8}
+.mt-form h3{font-size:15px;color:#e6f1ff;margin:22px 0 12px}
+.mt-sizes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mt-sizes>div{display:grid;gap:8px;background:#16263a;border-radius:9px;padding:12px}
+.mt-form .mt-line{border-top:1px solid #314056;padding:16px 0 10px;margin-top:20px}
+.mt-form .mt-line h3{margin:0}
+.mt-levels{font-size:13px;padding:10px 0}.mt-levels b{min-width:72px}
+.mt-dialog .mt-toppings{gap:0 20px}
+.mt-dialog .mt-toppings label{padding:10px 0;border-bottom:1px solid #ffffff12;overflow-wrap:anywhere}
+.mt-toppings small{margin-left:auto;color:#aacfe9;font-size:13px;white-space:nowrap}
+.mt-dialog [role=alert]{color:#ffc0bc;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:880px){
+.mt-scroll .audit-table{min-width:0}
+.mt-scroll .audit-table :is(td,th):is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5),:nth-child(7)){display:none}
+.mt-scroll .audit-table :is(td,th):nth-child(6){padding:8px;width:92px;font-size:12px}
+.mt-scroll td:first-child{width:auto}
+.mt-menu .mt-mobile{display:block;color:#90dafa}
+.mt-menu .mt-identity{gap:9px;font-size:13px!important}
+.mt-cup{width:42px;height:48px}
+.mt-scroll{max-height:65dvh}
+.mt-menu .mt-flex{gap:6px}
+.mt-filters .mt-link{margin-left:0}
+}
+@media(max-width:570px){
+.mt-dialog .mt-form{padding:14px}
+.mt-product{display:block}.mt-product>div:first-child{margin:0 auto 12px}
+.mt-product .mt-cup{width:88px;height:92px}
+.mt-dialog .mt-grid{grid-template-columns:1fr}
+.mt-dialog .mt-sizes{gap:6px}.mt-dialog .mt-sizes>div{padding:7px}
+.mt-dialog .mt-sizes input[type=number]{padding:7px 3px}
+.mt-dialog .wa-footer{flex-wrap:wrap;padding:12px}
+.mt-dialog .wa-footer>span{width:100%}
+.mt-levels{align-items:flex-start}.mt-levels b{min-width:52px}
+.mt-nav .audit-btn,.mt-menu .audit-btn{padding:9px!important}
+.mt-row{gap:5px}
+}
