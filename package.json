@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node --test tests/kymon.test.mjs && node preview-check.mjs && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs"
   },
