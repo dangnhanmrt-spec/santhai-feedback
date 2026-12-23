@@ -1,5 +1,7 @@
 import {operatingStore} from './operatingStores.js';
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { createKymonApi, loadKymonRole } from "./website/kymon.js";
+import { supabase } from "./supabaseAuth.js";
 import WebsiteApp from "./website/WebsiteApp.jsx";
 import AuditApp, { AccessManager } from "./audit/AuditApp.jsx";
 import { loadMyAccess } from "./audit/api.js";
@@ -1478,7 +1480,8 @@ export default function App() {
   const [user, setUser] = useState(undefined); // undefined=loading, null=not logged in
   const [userRole, setUserRole] = useState(null);
   const [access, setAccess] = useState({});
-  const [workspace, setWorkspace] = useState(() => ["feedback","audit","website","overview","backup"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "feedback");
+  const kymonApi = useMemo(() => createKymonApi(supabase), []);
+  const [workspace, setWorkspace] = useState(() => ["feedback","audit","website","kymon","overview","backup"].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "feedback");
   const [allFeedbacks, setFeedbacks] = useState([]);
   const [sourceStores, setStores] = useState([]);
   const stores = useMemo(()=>sourceStores.filter(s=>s.active!==false&&operatingStore(s)),[sourceStores]);
@@ -1496,7 +1499,9 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
 
+    let generation = 0;
     async function checkAuth() {
+      const check = ++generation;
       try {
         const session = await getSession();
         if (!mounted) return;
@@ -1510,19 +1515,32 @@ export default function App() {
 
         // Có user → check role
         const permissions = await loadMyAccess();
-        const role = permissions.feedback || (permissions.audit ? "audit_only" : permissions.website ? "website_only" : null);
+        if (!mounted || check !== generation) return;
+        const brandRole = loadKymonRole(supabase);
+        // Do not make existing screens wait for a separate brand lookup.
+        if (window.location.hash === "#kymon" || !(permissions.feedback || permissions.audit || permissions.website)) {
+          const granted = await brandRole;
+          if (granted) permissions.kymon = granted;
+        } else {
+          brandRole.then(granted => {
+            if (granted && mounted && check === generation)
+              setAccess(prev => ({ ...prev, kymon: granted }));
+          });
+        }
+        if (!mounted || check !== generation) return;
+        const role = permissions.feedback || (permissions.audit ? "audit_only" : permissions.website ? "website_only" : permissions.kymon ? "kymon_only" : null);
         if (!mounted) return;
 
         // Set CẢ HAI cùng lúc để không flash màn AccessDenied
         setUser(u);
         setUserRole(role);
         setAccess(permissions);
-        setWorkspace(current => current === "overview" || (current === "backup" && u.email === SUPER_ADMIN) || permissions[current] ? current : permissions.feedback ? "feedback" : permissions.audit ? "audit" : "website");
+        setWorkspace(current => current === "overview" || (current === "backup" && u.email === SUPER_ADMIN) || permissions[current] ? current : permissions.feedback ? "feedback" : permissions.audit ? "audit" : permissions.website ? "website" : "kymon");
         if (role === null) setAuthError(`Email ${u.email} không có trong danh sách cho phép.`);
         setAuthChecking(false);
       } catch (err) {
         console.error("[checkAuth]", err);
-        if (mounted) {
+        if (mounted && check === generation) {
           setAuthError("Lỗi kết nối: " + (err?.message || "unknown"));
           setUser(null); setUserRole(null); setAuthChecking(false);
         }
@@ -1534,6 +1552,7 @@ export default function App() {
     const { data: { subscription } } = onAuthChange((event, session) => {
       if (!mounted) return;
       if (event === "SIGNED_OUT") {
+        ++generation;
         setUser(null); setUserRole(null); setAccess({}); setAuthError(null);
         return;
       }
@@ -1597,6 +1616,7 @@ export default function App() {
   if (!userRole) return <AccessDenied user={user} authError={authError} onSignOut={signOut} />;
 
   const switcher = <ModuleSwitcher access={access} user={user} selected={workspace} onSelect={setWorkspace} />;
+  if (workspace === "kymon" && access.kymon) return <div style={S.app}>{switcher}<WebsiteApp key={"kymon-" + user.id} user={user} role={access.kymon} onSignOut={signOut} api={kymonApi} /></div>;
   if (workspace === "website" && access.website) return <div style={S.app}>{switcher}<WebsiteApp user={user} role={access.website} onSignOut={signOut} internalStores={stores} /></div>;
   if (workspace === "audit" && access.audit) return <div style={S.app}>{switcher}<AuditApp stores={stores.map(enrichStore)} user={user} role={access.audit} onSignOut={signOut} /></div>;
   if (workspace === "overview") return <div style={S.app}>{switcher}<CompactOverview access={access} stores={stores.map(enrichStore)} feedbacks={feedbacks} onSelect={setWorkspace}/></div>;

@@ -13,8 +13,9 @@ export function ModuleSwitcher({access,user,selected,onSelect}) {
   ...(access.feedback ? [['feedback','Feedback khách hàng']] : []),
   ...(access.audit ? [['audit','Audit nội bộ']] : []),
   ...(access.website ? [['website','Website cửa hàng']] : []),
+  ...(access.kymon ? [['kymon','Website Kỳ Môn']] : []),
  ];
- const labels = {overview:'Tổng quan chất lượng',feedback:'Feedback khách hàng',audit:'Audit nội bộ',website:'Quản lý website cửa hàng',backup:'Sao lưu & khôi phục'};
+ const labels = {overview:'Tổng quan chất lượng',feedback:'Feedback khách hàng',audit:'Audit nội bộ',website:'Quản lý website cửa hàng',kymon:'Website Kỳ Môn',backup:'Sao lưu & khôi phục'};
  return <div className="module-switch"><div className="module-switch-inner">
   <div className="module-launcher"><InternalApps currentId={selected} currentLabel={labels[selected]} identity={user.id} onNavigate={app=>{
    if(['feedback','audit','website'].includes(app.id)){onSelect(app.id);return true;}
@@ -36,6 +37,7 @@ export function CompactOverview({access,stores,feedbacks,onSelect}){
  {access.feedback&&<section className="audit-panel"><h2>Feedback khách hàng</h2><div className="audit-cards" style={{gridTemplateColumns:'1fr 1fr'}}><div><div className="audit-muted">Tổng feedback</div><div style={{fontSize:30}}>{f.length}</div></div><div><div className="audit-muted">CH từ 3 lỗi/tuần</div><div style={{fontSize:30}}>{Object.values(counts).filter(n=>n>=3).length}</div></div></div><div className="audit-muted">{f.filter(x=>['Vật thể lạ trong sản phẩm','Thái độ/chất lượng phục vụ','Chất lượng sản phẩm'].includes(x.errorType)).length} lỗi nghiêm trọng</div><button className="audit-btn" onClick={()=>onSelect('feedback')} style={{marginTop:15}}>Mở Feedback →</button></section>}
  {access.audit&&<section className="audit-panel"><h2>Audit nội bộ</h2>{s?<><div className="audit-cards" style={{gridTemplateColumns:'1fr 1fr'}}><div><div className="audit-muted">CH đã / chưa kiểm tra</div><div style={{fontSize:30}}>{s.checked} / {s.unchecked}</div></div><div><div className="audit-muted">Tỷ lệ vi phạm</div><div style={{fontSize:30}}>{percent(s.totals.violating,s.totals.eligible)}</div></div></div><div className="audit-muted">Vệ sinh đạt: {percent(s.totals.pass,s.totals.pass+s.totals.fail)}</div></>:<div className="audit-muted">{error?'Không tải được dữ liệu':'Đang tải…'}</div>}<button className="audit-btn" onClick={()=>onSelect('audit')} style={{marginTop:15}}>Mở Audit →</button></section>}
  {access.website&&<section className="audit-panel"><h2>Website cửa hàng</h2><div className="audit-muted">Quản lý cửa hàng hiển thị, phương thức đặt đơn và menu trên website.</div><button className="audit-btn" onClick={()=>onSelect('website')} style={{marginTop:15}}>Mở quản lý website →</button></section>}
+ {access.kymon&&<section className="audit-panel"><h2>Website Kỳ Môn</h2><div className="audit-muted">Quản lý cửa hàng, nhóm menu và lịch sử chỉnh sửa của Kỳ Môn.</div><button className="audit-btn" onClick={()=>onSelect('kymon')} style={{marginTop:15}}>Mở Website Kỳ Môn →</button></section>}
  </div></main>;
 }
 export function BackupPanel(){

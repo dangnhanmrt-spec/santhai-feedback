@@ -4,13 +4,13 @@ export const FIELD_LABELS = {name:'Tên cửa hàng',region:'Khu vực',address:
 export function normalize(text=''){return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().trim();}
 export function emptyStore(){return {name:'',region:'',address:'',maps_url:'',plus_code:'',lat:'',lng:'',delivery:false,pickup:false,phone:'',apps:[],menu_group:'other',visible:false};}
 export function methods(d){return [d.delivery&&'Giao tận nơi',d.pickup&&'Đặt trước, ghé lấy',d.phone&&'Hotline cửa hàng',d.apps?.length&&d.apps.map(a=>a.name).join(', ')].filter(Boolean);}
-export function validateStore(d){
+export function validateStore(d,menuGroups=MENU_GROUPS){
  for(const [k,max] of [['name',120],['region',80],['address',500]])if(!String(d[k]||'').trim()||d[k].length>max)throw new Error(FIELD_LABELS[k]+' chưa hợp lệ.');
  if(!/^https:\/\/(maps\.app\.goo\.gl\/|(www\.)?google\.com\/maps\/|goo\.gl\/maps\/)/i.test(d.maps_url))throw new Error('Vui lòng nhập link Google Maps hợp lệ.');
  if(d.lat===''||d.lng===''||!Number.isFinite(Number(d.lat))||!Number.isFinite(Number(d.lng))||Number(d.lat)<8||Number(d.lat)>24||Number(d.lng)<100||Number(d.lng)>115)throw new Error('Vui lòng nhập tọa độ chính xác của cửa hàng tại Việt Nam.');
  if(d.phone&&!/^\d{9,15}$/.test(d.phone.replace(/\D/g,'')))throw new Error('Hotline cần có từ 9 đến 15 chữ số.');
  if(d.apps.some(a=>!a.name.trim()||a.name.length>60||a.note.length>300))throw new Error('Kiểm tra tên và ghi chú app giao hàng.');
- if(!MENU_GROUPS[d.menu_group])throw new Error('Vui lòng chọn nhóm menu.');
+ if(!Object.hasOwn(menuGroups,d.menu_group))throw new Error('Vui lòng chọn nhóm menu.');
  return {...d,name:d.name.trim(),region:d.region.trim().toUpperCase(),address:d.address.trim(),maps_url:d.maps_url.trim(),plus_code:d.plus_code.trim(),phone:d.phone.trim(),lat:Number(d.lat),lng:Number(d.lng),apps:d.apps.map(a=>({name:a.name.trim(),note:a.note.trim()}))};
 }
 export function changes(row){
