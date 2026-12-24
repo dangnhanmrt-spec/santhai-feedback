@@ -85,3 +85,13 @@ test('Feedback viewer can read an active store and has no edit controls',()=>{
  const admin=html(InputFeedback,{...props,userRole:'admin'});
  assert.match(admin,/>Sửa</);assert.match(admin,/>Xóa</);
 });
+
+test('Store counts stay pending until Audit and both websites finish loading',()=>{
+ const audit=html(Audit,ctx);
+ assert.match(audit,/Đang tải cửa hàng…/);
+ assert.doesNotMatch(audit,/0 cửa hàng/);
+ for(const api of [undefined,{brandId:'kymon'}]){
+   const site=html(Website,{...ctx,api});
+   assert.doesNotMatch(site,/0 đang hiển thị|0 đang ẩn/);
+ }
+});
