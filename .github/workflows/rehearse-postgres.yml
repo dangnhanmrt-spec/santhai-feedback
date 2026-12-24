@@ -1,0 +1,25 @@
+name: Isolated database rehearsal
+on:
+  push:
+    branches: ['verify/shared-pg-20261225*']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rehearse in a disposable Unix socket only cluster
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$(pg_config --bindir):$PATH"
+          export PGHOST="$(mktemp -d)" PGDATABASE=santhai_ephemeral_qa
+          initdb -D "$PGHOST/data" --auth-local=trust --auth-host=reject
+          pg_ctl -D "$PGHOST/data" -l "$PGHOST/log" -o "-k $PGHOST -c listen_addresses=''" -w start
+          trap 'pg_ctl -D "$PGHOST/data" -m fast -w stop' EXIT
+          createdb "$PGDATABASE"
+          psql -X -v ON_ERROR_STOP=1 -f tests/pg/fixture.sql -f db/feedback_compare_write.sql -f db/feedback_backup_extended.sql -f tests/pg/check.sql
