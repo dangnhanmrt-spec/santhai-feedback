@@ -33,5 +33,5 @@
       ]
     }
   ],
-  "buildCommand": "npm test && npm run build"
+  "buildCommand": "npm test && npm install --prefix tests/pg --ignore-scripts --no-audit --no-fund --no-save @electric-sql/pglite@0.3.14 && env -i PATH=\"$PATH\" node tests/pg/rehearse.mjs && npm run build"
 }
