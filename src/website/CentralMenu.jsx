@@ -187,8 +187,13 @@ function Edit({api,row,edit,editable,stores,Dialog,close,saved}){
 export default function CentralMenu({api,editable,rows,Dialog}){
  const [row,put]=useState(null),[edit,open]=useState(null),[error,fail]=useState(''),[notice,say]=useState(''),[group,filter]=useState(''),[q,search]=useState('')
  const stores=rows.filter(r=>r.data.visible&&r.data.menu_group==='central')
- function load(){put(null);fail('');say('');api.orderMenu().then(put).catch(e=>fail(e.message))}
- useEffect(load,[api])
+ const request=useRef(0)
+ function load(){
+   const seq=++request.current
+   put(null);fail('');say('')
+   api.orderMenu().then(data=>{if(seq===request.current)put(data)}).catch(e=>{if(seq===request.current)fail(e.message)})
+ }
+ useEffect(()=>{load();return()=>{++request.current}},[api])
  if(error)return <div className="audit-empty" role="alert">Chưa tải được menu. {error} <button className="audit-btn" onClick={load}>Thử lại</button></div>
  if(!row)return <p role="status">Đang tải menu Miền Trung…</p>
  const d=row.data,selected=group&&d.groups.includes(group)?group:''

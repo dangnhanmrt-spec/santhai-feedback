@@ -1,3 +1,4 @@
+import { confirmed, feedbackPayload, matchFeedback, checkFeedback } from './reliability.js';
 import { supabase } from './supabaseAuth.js';
 export { supabase, signInWithGoogle, signOut, getSession, onAuthChange, checkEmailAccess } from './supabaseAuth.js';
 
@@ -44,50 +45,44 @@ export async function loadFeedbacks() {
       submittedBy: r.submitted_by || '',
       createdAt: r.created_at,
     }));
-  } catch (err) { console.warn('[loadFeedbacks]', err); return []; }
+  } catch (err) { throw new Error('Không tải được feedback. ' + err.message); }
 }
 
-export async function saveFeedback(fb) {
-  const { error } = await supabase.from('feedbacks').upsert({
-    id: fb.id,
-    store_id: fb.storeId,
-    error_type: fb.errorType,
-    feedback_date: fb.date,
-    note: fb.note || '',
-    submitted_by: fb.submittedBy || '',
-  }, { onConflict: 'id' });
-  if (error) {
-    console.warn('[saveFeedback]', error.message);
-    throw new Error(error.message);
-  }
-  return true;
+export async function saveFeedback(fb, original=null) {
+  const payload=feedbackPayload(fb);
+  const table=supabase.from('feedbacks');
+  if (!original) return confirmed(table.insert(payload),'Feedback');
+  if(original.id!==fb.id) throw new Error('Feedback gốc không khớp.');
+  await checkFeedback(supabase,original);
+  delete payload.id;
+  return confirmed(matchFeedback(table.update(payload), original),'Feedback');
 }
 
-export async function deleteFeedback(id) {
-  const { error } = await supabase.from('feedbacks').delete().eq('id', id);
-  if (error) console.warn('[deleteFeedback]', error.message);
-  return !error;
+export async function deleteFeedback(original) {
+  await checkFeedback(supabase,original);
+  return confirmed(matchFeedback(supabase.from('feedbacks').delete(),original),'Feedback');
 }
 
 export async function writeLog(userEmail, userName, action, targetType, targetName, detail) {
   try {
-    await supabase.from('audit_log_feedback').insert({
+    const {error}=await supabase.from('audit_log_feedback').insert({
       user_email: userEmail || 'unknown',
       user_name: userName || '',
       action, target_type: targetType,
       target_name: targetName || '',
       detail: detail || '',
     });
-  } catch (err) { /* silent */ }
+    if (error) throw error;
+  } catch (err) { window.alert('Thay đổi đã lưu nhưng chưa ghi được nhật ký. Không cần gửi lại.'); }
 }
 
 export async function loadStores() {
   try {
     const { data, error } = await supabase
       .from('stores').select('*').order('region_id').order('name');
-    if (error) { console.warn('[loadStores]', error.message); return []; }
+    if (error) throw error;
     return data || [];
-  } catch (err) { console.warn('[loadStores]', err); return []; }
+  } catch (err) { throw new Error('Không tải được cửa hàng. ' + err.message); }
 }
 
 export async function addStore(id, name, regionId) {
@@ -102,9 +97,7 @@ export async function addStore(id, name, regionId) {
 }
 
 export async function toggleStoreActive(id, active) {
-  const { error } = await supabase.from('stores').update({ active }).eq('id', id);
-  if (error) { console.warn('[toggleStoreActive]', error.message); return false; }
-  return true;
+  return confirmed(supabase.from('stores').update({active}).eq('id',id).eq('active',!active),'Cửa hàng');
 }
 
 export async function loadAuditLog(limit = 30) {
@@ -114,7 +107,7 @@ export async function loadAuditLog(limit = 30) {
       .select('*')
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (error) { console.warn('[loadAuditLog]', error.message); return []; }
+    if (error) throw error;
     return data || [];
-  } catch (err) { console.warn('[loadAuditLog]', err); return []; }
+  } catch (err) { throw new Error('Không tải được lịch sử. ' + err.message); }
 }

@@ -56,7 +56,7 @@ export default function AuditApp({stores:initialStores,user,role,onSignOut}){
  const shownStores=useMemo(()=>reportStores(stores,{history:tab==='history',includeHidden:includeInactive}).filter(s=>(!region||(s.regionName||s.region_id)===region)&&(!query||s.name.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))),[stores,region,query,includeInactive,tab]);
  const ids=useMemo(()=>new Set(shownStores.map(s=>s.id)),[shownStores]);
  const inspections=data.inspections.filter(i=>ids.has(i.store_id));const hygiene=data.hygiene.filter(h=>ids.has(h.store_id));
- const summary=summarize(shownStores,inspections,hygiene,data.categories);const canWrite=['admin','editor'].includes(role);
+ const summary=useMemo(()=>summarize(shownStores,inspections,hygiene,data.categories),[shownStores,data]);const canWrite=['admin','editor'].includes(role);
  const storeMap=Object.fromEntries(stores.map(s=>[s.id,s]));const categoryMap=Object.fromEntries(data.categories.map(c=>[c.id,c.name]));
  async function saved(){setForm(null);setNotice('Đã lưu kết quả kiểm tra.');await load();}
  function requestRemoval(inspection,violation=null){setDetail(null);setRemoving({inspection,violation});}
@@ -87,7 +87,7 @@ export default function AuditApp({stores:initialStores,user,role,onSignOut}){
    {tab==='statistics'&&<><section className="audit-panel"><h2>Thống kê số lần và tỷ lệ vi phạm từng cửa hàng</h2><StatsTable rows={summary.rows} onSelect={id=>setDetail({storeId:id})}/></section><RateNote legacy={summary.totals.legacy}/></>}
    {tab==='week'&&<WeekBoard anchor={anchor} setAnchor={setAnchor} period={period} stores={shownStores} inspections={inspections} hygiene={hygiene} onDetail={setDetail}/>}
    {tab==='history'&&<section className="audit-panel"><h2>Lịch sử kiểm tra · {inspections.length} lượt</h2>{inspections.length?inspections.map(i=><div className="audit-history" key={i.id}><div className="audit-split"><strong>{storeMap[i.store_id]?.name||i.store_id}</strong><span className="audit-muted">{DATE(i.audit_date)}{i.source==='manual'?' · '+TIME(i.occurred_at):' · Dữ liệu lịch sử'}</span></div><InspectionDetails inspection={i} categoryMap={categoryMap} onRemove={role==='admin'?requestRemoval:null}/></div>):<div className="audit-empty">Chưa có lượt kiểm tra trong kỳ.</div>}</section>}
-   {tab==='bulk'&&canWrite&&<BulkEntry actorEmail={user.email} stores={stores.filter(inAuditScope)} categories={data.categories} onSaved={async()=>{const result=await loadAudit(period.start,period.end);setData(result);}}/>}
+   {tab==='bulk'&&canWrite&&<BulkEntry actorEmail={user.email} stores={stores.filter(inAuditScope)} categories={data.categories} onSaved={async()=>{const seq=++requestSeq.current;const result=await loadAudit(period.start,period.end);if(seq===requestSeq.current)setData(result);}}/>}
    {tab==='stores'&&role==='admin'&&<StoreManager stores={stores} onReload={async()=>{const auditStores=await allRows('audit_stores','*',q=>q.order('name'));setData(d=>({...d,auditStores}));}} onChanged={row=>setData(d=>({...d,auditStores:[...(d.auditStores||[]).filter(s=>s.id!==row.id),row].sort((a,b)=>a.name.localeCompare(b.name,'vi'))}))}/>}
    {tab==='types'&&role==='admin'&&<TypeManager categories={data.categories} onChange={load}/>}
    {tab==='access'&&role==='admin'&&<AccessManager user={user} module="audit"/>}
@@ -140,9 +140,27 @@ function InspectionForm({stores,categories,initial,onSaved}){
 }
 function HygieneForm({stores,initial,onSaved}){
  const [store,setStore]=useState(initial.storeId||'');const [date,setDate]=useState(initial.date||vietnamDate());const [shift,setShift]=useState('1');const [status,setStatus]=useState('pending');const [note,setNote]=useState('');const [reason,setReason]=useState('');const [error,setError]=useState('');const [saving,setSaving]=useState(false);const [existing,setExisting]=useState(null);const [lookup,setLookup]=useState(false);
- useEffect(()=>{let alive=true;if(!store||!date)return;setLookup(true);supabase.from('audit_hygiene').select('*').eq('store_id',store).eq('audit_date',date).eq('shift',shift).maybeSingle().then(({data,error})=>{if(!alive)return;setLookup(false);if(error){setError(error.message);return;}setExisting(data);setStatus(data?.status||'pending');setNote(data?.note||'');setReason(data?.reason||'');});return()=>{alive=false;};},[store,date,shift]);
- async function submit(e){e.preventDefault();setError('');setSaving(true);try{await saveHygiene({store_id:store,audit_date:date,shift:Number(shift),status,note,reason:status==='unavailable'?reason:''});await onSaved();}catch(e){setError(e.message);setSaving(false);}}
- return <form onSubmit={submit}><div className="audit-form"><label>Cửa hàng<select required value={store} onChange={e=>setStore(e.target.value)}><option value="">Chọn cửa hàng</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Ngày<input required type="date" max={vietnamDate()} value={date} onChange={e=>setDate(e.target.value)}/></label><label>Ca<select value={shift} onChange={e=>setShift(e.target.value)}>{[1,2,3].map(s=><option key={s} value={s}>Ca {s}</option>)}</select></label><label>Kết quả<select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(STATUS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{status==='unavailable'&&<label className="wide">Lý do không kiểm tra được<textarea required value={reason} onChange={e=>setReason(e.target.value)}/></label>}<label className="wide">Ghi chú<textarea value={note} onChange={e=>setNote(e.target.value)}/></label></div>{existing&&<div className="audit-message">Ca này đã có kết quả. Lưu sẽ cập nhật kết quả và ghi nhật ký.{existing.source==='legacy'&&' Kết quả lịch sử được giữ nguyên, không sửa tại đây.'}</div>}<ErrorMessage error={error}/><button className="audit-btn primary" type="submit" disabled={saving||lookup||existing?.source==='legacy'} style={{marginTop:18}}>{saving?'Đang lưu…':'Lưu kết quả ca'}</button></form>;
+ const [loaded,setLoaded]=useState(''),[retry,setRetry]=useState(0);
+ const key=JSON.stringify([store,date,shift]);
+ const ready=loaded===key&&!lookup&&!saving&&existing?.source!=='legacy';
+ useEffect(()=>{
+   let alive=true;
+   setLoaded('');setExisting(null);setStatus('pending');setNote('');setReason('');setError('');
+   if(!store||!date){setLookup(false);return;}
+   setLookup(true);
+   async function read(){
+     try{
+       const {data,error}=await supabase.from('audit_hygiene').select('*').eq('store_id',store).eq('audit_date',date).eq('shift',shift).maybeSingle();
+       if(!alive)return;
+       if(error)throw error;
+       setExisting(data);setStatus(data?.status||'pending');setNote(data?.note||'');setReason(data?.reason||'');setLoaded(key);
+     }catch(e){if(alive)setError('Chưa kiểm tra được dữ liệu ca. '+e.message);}
+     finally{if(alive)setLookup(false);}
+   }
+   read();return()=>{alive=false;};
+ },[store,date,shift,retry]);
+ async function submit(e){e.preventDefault();if(!ready)return;setError('');setSaving(true);try{await saveHygiene({store_id:store,audit_date:date,shift:Number(shift),status,note,reason:status==='unavailable'?reason:''},existing);await onSaved();}catch(e){setError(e.message);setSaving(false);}}
+ return <form onSubmit={submit}><div className="audit-form"><label>Cửa hàng<select required value={store} onChange={e=>setStore(e.target.value)}><option value="">Chọn cửa hàng</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Ngày<input required type="date" max={vietnamDate()} value={date} onChange={e=>setDate(e.target.value)}/></label><label>Ca<select value={shift} onChange={e=>setShift(e.target.value)}>{[1,2,3].map(s=><option key={s} value={s}>Ca {s}</option>)}</select></label><label>Kết quả<select disabled={!ready} value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(STATUS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{status==='unavailable'&&<label className="wide">Lý do không kiểm tra được<textarea required disabled={!ready} value={reason} onChange={e=>setReason(e.target.value)}/></label>}<label className="wide">Ghi chú<textarea disabled={!ready} value={note} onChange={e=>setNote(e.target.value)}/></label></div>{existing&&<div className="audit-message">Ca này đã có kết quả. Lưu sẽ cập nhật kết quả và ghi nhật ký.{existing.source==='legacy'&&' Kết quả lịch sử được giữ nguyên, không sửa tại đây.'}</div>}<ErrorMessage error={error}/>{error&&<button className="audit-btn" type="button" disabled={lookup||saving} onClick={()=>{if(!loaded||window.confirm('Tải lại kết quả ca và bỏ thay đổi chưa lưu?'))setRetry(n=>n+1);}}>Tải lại ca</button>}<button className="audit-btn primary" type="submit" disabled={!ready} style={{marginTop:18}}>{saving?'Đang lưu…':'Lưu kết quả ca'}</button></form>;
 }
 function TypeManager({categories,onChange}){
  const [name,setName]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
@@ -151,7 +169,7 @@ function TypeManager({categories,onChange}){
 }
 export function AccessManager({user,module='audit'}){
  const [expanded,setExpanded]=useState('');const [rows,setRows]=useState([]);const [members,setMembers]=useState([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const owner=user.email==='dangnhan.mrt@gmail.com';
- const refresh=useCallback(async()=>{setLoading(true);setError('');try{const [m,a]=await Promise.all([allRows('feedback_app_members','*',q=>q.order('email')),allRows('feedback_module_access','*',q=>q.order('email'))]);setMembers(m);setRows(a);}catch(e){setError(e.message);}finally{setLoading(false);}},[]);
+ const refresh=useCallback(async()=>{setLoading(true);setError('');try{const [m,a]=await Promise.all([allRows('feedback_app_members','*',q=>q.order('email')),allRows('feedback_module_access','*',q=>q.order('email').order('module'))]);setMembers(m);setRows(a);}catch(e){setError(e.message);}finally{setLoading(false);}},[]);
  useEffect(()=>{refresh();},[refresh]);
  async function setRole(email,role){setError('');setBusy(true);try{if(role==='none'){const {error}=await supabase.from('feedback_module_access').delete().eq('email',email).eq('module',module);if(error)throw error;}else{const {error}=await supabase.from('feedback_module_access').upsert({email,module,role},{onConflict:'email,module'});if(error)throw error;}await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <section className="audit-panel"><h2>Quyền {module==='audit'?'Audit nội bộ':'Feedback khách hàng'}</h2>

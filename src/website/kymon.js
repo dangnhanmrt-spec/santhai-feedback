@@ -16,7 +16,7 @@ export async function loadKymonRole(client) {
     return ['admin', 'editor', 'viewer'].includes(role) ? role : null;
   } catch (error) {
     console.warn('Không tải được quyền Website Kỳ Môn', error.message);
-    return null;
+    throw new Error('Chưa tải được quyền Website Kỳ Môn.');
   }
 }
 

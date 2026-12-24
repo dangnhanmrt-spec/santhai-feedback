@@ -1,7 +1,8 @@
+import { boundedFetch } from './reliability.js';
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./supabaseConfig.js";
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {global:{fetch:boundedFetch}});
 
 export async function signInWithGoogle(redirectTo = window.location.origin) {
   const { data, error } = await supabase.auth.signInWithOAuth({
@@ -12,12 +13,14 @@ export async function signInWithGoogle(redirectTo = window.location.origin) {
 }
 
 export async function signOut() {
-  await supabase.auth.signOut();
-  try { localStorage.clear(); } catch (error) { /* ignore unavailable storage */ }
+  const {error} = await supabase.auth.signOut();
+  if (error) { window.alert('Chưa thể đăng xuất. Vui lòng kiểm tra kết nối và thử lại.'); return false; }
+  return true;
 }
 
 export async function getSession() {
-  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) throw error;
   return session;
 }
 
