@@ -1,5 +1,5 @@
 import {operatingStore} from './operatingStores.js';
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { createKymonApi, loadKymonRole } from "./website/kymon.js";
 import { supabase } from "./supabaseAuth.js";
 import WebsiteApp from "./website/WebsiteApp.jsx";
@@ -374,19 +374,11 @@ function LoginScreen() {
    ACCESS DENIED SCREEN
    ═══════════════════════════════════════════════════ */
 function AccessDenied({ user, authError, onSignOut }) {
-  // SYNC logout — không dùng async để tránh treo
-  function hardReset() {
-    try { onSignOut(); } catch (e) {}
-    try { localStorage.clear(); } catch (e) {}
-    try { sessionStorage.clear(); } catch (e) {}
-    window.location.replace(window.location.origin);
+  async function hardReset() {
+    if (await onSignOut()) window.location.replace(window.location.origin);
   }
-
-  function switchAccount() {
-    try { onSignOut(); } catch (e) {}
-    try { localStorage.clear(); } catch (e) {}
-    try { sessionStorage.clear(); } catch (e) {}
-    setTimeout(() => signInWithGoogle(), 300);
+  async function switchAccount() {
+    if (await onSignOut()) await signInWithGoogle();
   }
 
   return (
@@ -1009,7 +1001,9 @@ function InputFeedback({ feedbacks, stores, onSave, onDelete, user, userRole }) 
   const emptyForm = { storeId: "", errorType: "", date: vnTodayISO(), note: "" };
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
-  const [editId, setEditId] = useState(null);
+  const [original,setOriginal]=useState(null);
+  const editId=original?.id;
+  const pendingId=useRef(null);
   const [saving, setSaving] = useState(false);
   const [filterStore, setFilterStore] = useState("");
   const [filterWeek, setFilterWeek] = useState("all");
@@ -1045,20 +1039,21 @@ function InputFeedback({ feedbacks, stores, onSave, onDelete, user, userRole }) 
   }
 
   async function handleSubmit() {
-    if (!validate()) return;
+    if (saving || userRole !== 'admin' || !validate()) return;
     setSaving(true);
     try {
       const fb = {
-        id: editId || uid(),
+        id: editId || (pendingId.current ??= uid()),
         storeId: form.storeId,
         errorType: form.errorType,
         date: form.date,
         note: form.note,
         submittedBy: user?.email || "unknown",
       };
-      await onSave(fb);
+      await onSave(fb, original);
+      pendingId.current=null;
       setForm(emptyForm);
-      setEditId(null);
+      setOriginal(null);
       setErrors({});
     } catch (err) {
       alert("Lỗi khi lưu: " + (err?.message || "Không xác định. Vui lòng thử lại."));
@@ -1069,18 +1064,18 @@ function InputFeedback({ feedbacks, stores, onSave, onDelete, user, userRole }) 
 
   function startEdit(fb) {
     setForm({ storeId: fb.storeId, errorType: fb.errorType, date: fb.date, note: fb.note });
-    setEditId(fb.id);
+    setOriginal(fb);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function cancelEdit() { setForm(emptyForm); setEditId(null); setErrors({}); }
+  function cancelEdit() { setForm(emptyForm); setOriginal(null); setErrors({}); }
 
   const thisWeekStart = getWeekStart(vnTodayISO());
 
   return (
     <div>
       {/* Form */}
-      <div style={S.card}>
+      {userRole==='admin' && <fieldset disabled={saving} style={{border:0,padding:0,margin:0,minWidth:0}}><div style={S.card}>
         <div style={S.cardTitle}>{editId ? "✏️ Chỉnh sửa feedback" : "➕ Nhập feedback mới"}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
           {/* Region + Store selector */}
@@ -1131,6 +1126,7 @@ function InputFeedback({ feedbacks, stores, onSave, onDelete, user, userRole }) 
         </div>
       </div>
 
+      </fieldset>}
       {/* Filters */}
       <div style={{ ...S.card, padding: "12px 20px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <select style={{ ...S.sel, width: "auto" }} value={filterStore} onChange={e => setFilterStore(e.target.value)}>
@@ -1231,12 +1227,18 @@ function InputFeedback({ feedbacks, stores, onSave, onDelete, user, userRole }) 
           }}>
             <div style={{ fontSize: 17, fontWeight: 700, color: "#f87171", marginBottom: 10 }}>Xóa feedback?</div>
             <div style={{ fontSize: 13, color: "#94a3b8", marginBottom: 6 }}>
-              {STORE_MAP[confirmDelete.storeId]?.name} — {confirmDelete.errorType}
+              {stores.find(s=>s.id===confirmDelete.storeId)?.name || STORE_MAP[confirmDelete.storeId]?.name || confirmDelete.storeId} — {confirmDelete.errorType}
             </div>
             <div style={{ fontSize: 12, color: "#556677", marginBottom: 20 }}>📅 {fmtDate(confirmDelete.date)}</div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button style={S.btnGhost} onClick={() => setConfirmDelete(null)}>Hủy</button>
-              <button style={S.btnDanger} onClick={async () => { await onDelete(confirmDelete.id); setConfirmDelete(null); }}>
+              <button disabled={saving} style={S.btnDanger} onClick={async () => {
+                if(saving)return;
+                setSaving(true);
+                try { await onDelete(confirmDelete); if(editId===confirmDelete.id)cancelEdit(); setConfirmDelete(null); }
+                catch(e){window.alert(e.message);}
+                finally {setSaving(false);}
+              }}>
                 Xác nhận xóa
               </button>
             </div>
@@ -1262,13 +1264,16 @@ function AuditLog() {
   const [loading, setLoading] = useState(true);
   const [limit, setLimit] = useState(30);
 
+  const [loadError,setLoadError]=useState('');
+  const seq=useRef(0);
   async function refresh() {
-    setLoading(true);
+    const run=++seq.current;
+    setLoading(true);setLoadError('');
     try {
-      const data = await loadAuditLog(limit);
-      setLogs(data || []);
-    } catch(e) { console.warn("[AuditLog]", e); }
-    setLoading(false);
+      const data=await loadAuditLog(limit);
+      if(seq.current===run)setLogs(data);
+    } catch(e) { if(seq.current===run)setLoadError(e.message); }
+    finally {if(seq.current===run)setLoading(false);}
   }
 
   useEffect(() => { refresh(); }, [limit]);
@@ -1304,9 +1309,10 @@ function AuditLog() {
       </div>
 
       {loading && <div style={{ color: "#7a8fa5", fontSize: 13 }}>Đang tải...</div>}
-      {!loading && logs.length === 0 && <div style={{ color: "#556677", fontSize: 13 }}>Chưa có lịch sử thao tác.</div>}
+      {loadError&&<div role="alert" style={{color:'#fca5a5'}}>{loadError}</div>}
+      {!loadError && !loading && logs.length === 0 && <div style={{ color: "#556677", fontSize: 13 }}>Chưa có lịch sử thao tác.</div>}
 
-      {!loading && logs.length > 0 && (
+      {!loadError && !loading && logs.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 360, overflowY: "auto" }}>
           {logs.map(log => {
             const act = actionLabel(log.action);
@@ -1360,10 +1366,11 @@ function StoreManager({ onStoresChanged, user }) {
     setLoading(true);
     try {
       const data = await loadStores();
-      setLocalStores((data || []).filter(operatingStore));
-    } catch (e) { console.warn("[StoreManager] loadStores:", e); }
+      setLocalStores(data.filter(operatingStore));
+      onStoresChanged(data);
+    } catch (e) { window.alert(e.message); }
     setLoading(false);
-    try { onStoresChanged(); } catch(e) {}
+
   }
 
   useEffect(() => { refresh(); }, []);
@@ -1391,9 +1398,13 @@ function StoreManager({ onStoresChanged, user }) {
   }
 
   async function handleToggle(s) {
+    if(saving)return;
+    setSaving(true);
+    try {
     await toggleStoreActive(s.id, s.active === false);
     await writeLog(user?.email, user?.email, s.active===false?"show":"hide", "store", s.name, "");
     await refresh();
+    } catch(e){window.alert(e.message);} finally{setSaving(false);}
   }
 
   return (
@@ -1455,7 +1466,7 @@ function StoreManager({ onStoresChanged, user }) {
                 <span style={{ fontSize: 11, color: "#3a4d60", marginLeft: 8 }}>{reg?.name || s.region_id}</span>
                 {isHidden && <span style={{ fontSize: 10, color: "#ef4444", marginLeft: 6 }}>● Ẩn</span>}
               </div>
-              <button onClick={() => handleToggle(s)} style={{
+              <button disabled={saving||loading} onClick={() => handleToggle(s)} style={{
                 padding: "4px 12px", borderRadius: 6, fontSize: 11, cursor: "pointer",
                 border: "none", fontFamily: "inherit",
                 background: isHidden ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)",
@@ -1490,7 +1501,13 @@ export default function App() {
     return allFeedbacks.filter(f=>ids.has(f.storeId));
   },[allFeedbacks,stores]);
   const [tab, setTab] = useState("dashboard");
-  const [dbStatus, setDbStatus] = useState("local");
+  const [dbStatus, setDbStatus] = useState("loading");
+  const [loadError,setLoadError]=useState('');
+  const [retry,setRetry]=useState(0);
+  const [brandError,setBrandError]=useState('');
+  const [authAttempt,setAuthAttempt]=useState(0);
+  const ownerId=useRef(null);
+
 
   const [authError, setAuthError] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
@@ -1500,34 +1517,41 @@ export default function App() {
     let mounted = true;
 
     let generation = 0;
+    let timer;
+    function resetAccount(){
+      ownerId.current=null;
+      setAccess({});setStores([]);setFeedbacks([]);setDbStatus('loading');
+      setLoadError('');setBrandError('');setTab('dashboard');setLedgerFor('');
+      setUser(null);setUserRole(null);setAuthError(null);setAuthChecking(false);
+    }
     async function checkAuth() {
       const check = ++generation;
       try {
         const session = await getSession();
-        if (!mounted) return;
+        if (!mounted || check !== generation) return;
 
         const u = session?.user || null;
 
-        if (!u) {
-          setUser(null); setUserRole(null); setAuthChecking(false);
-          return;
-        }
-
-        // Có user → check role
-        const permissions = await loadMyAccess();
-        if (!mounted || check !== generation) return;
-        const brandRole = loadKymonRole(supabase);
-        // Do not make existing screens wait for a separate brand lookup.
-        if (window.location.hash === "#kymon" || !(permissions.feedback || permissions.audit || permissions.website)) {
-          const granted = await brandRole;
-          if (granted) permissions.kymon = granted;
-        } else {
-          brandRole.then(granted => {
-            if (granted && mounted && check === generation)
-              setAccess(prev => ({ ...prev, kymon: granted }));
+        if (!u) {resetAccount();return;}
+        if(ownerId.current && ownerId.current!==u.id) resetAccount();
+        const permissions=await loadMyAccess(u.id);
+        if(!mounted || check!==generation)return;
+        
+        ownerId.current=u.id;
+        setAuthError(null);setBrandError('');
+        const brandRole=loadKymonRole(supabase).then(role=>({role}),error=>({error:error.message}));
+        if(window.location.hash==='#kymon'||!(permissions.feedback||permissions.audit||permissions.website)){
+          const result=await brandRole;
+          if(!mounted || check!==generation)return;
+          if(result.error)setBrandError(result.error);
+          if(result.role)permissions.kymon=result.role;
+        }else{
+          brandRole.then(({role,error})=>{
+            if(!mounted||check!==generation||ownerId.current!==u.id)return;
+            if(error)setBrandError(error);
+            else if(role)setAccess(prev=>({...prev,kymon:role}));
           });
         }
-        if (!mounted || check !== generation) return;
         const role = permissions.feedback || (permissions.audit ? "audit_only" : permissions.website ? "website_only" : permissions.kymon ? "kymon_only" : null);
         if (!mounted) return;
 
@@ -1535,69 +1559,86 @@ export default function App() {
         setUser(u);
         setUserRole(role);
         setAccess(permissions);
-        setWorkspace(current => current === "overview" || (current === "backup" && u.email === SUPER_ADMIN) || permissions[current] ? current : permissions.feedback ? "feedback" : permissions.audit ? "audit" : permissions.website ? "website" : "kymon");
+        setWorkspace(current => (current==="kymon" && !permissions.kymon && window.location.hash==="#kymon") || current === "overview" || (current === "backup" && u.email === SUPER_ADMIN) || permissions[current] ? current : permissions.feedback ? "feedback" : permissions.audit ? "audit" : permissions.website ? "website" : "kymon");
         if (role === null) setAuthError(`Email ${u.email} không có trong danh sách cho phép.`);
         setAuthChecking(false);
       } catch (err) {
         console.error("[checkAuth]", err);
         if (mounted && check === generation) {
-          setAuthError("Lỗi kết nối: " + (err?.message || "unknown"));
+          resetAccount();setAuthError("Chưa xác minh được phiên đăng nhập. Kiểm tra kết nối rồi thử lại.");
           setUser(null); setUserRole(null); setAuthChecking(false);
         }
       }
     }
 
-    checkAuth();
-
-    const { data: { subscription } } = onAuthChange((event, session) => {
-      if (!mounted) return;
-      if (event === "SIGNED_OUT") {
-        ++generation;
-        setUser(null); setUserRole(null); setAccess({}); setAuthError(null);
-        return;
+    function schedule(){
+      clearTimeout(timer);
+      timer=setTimeout(checkAuth,0);
+    }
+    schedule();
+    const {data:{subscription}}=onAuthChange((event,session)=>{
+      if(!mounted)return;
+      if(event==='SIGNED_OUT'){
+        ++generation;clearTimeout(timer);resetAccount();return;
       }
-      if (event === "SIGNED_IN") {
-        // Chạy lại check
-        checkAuth();
+      if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){
+        if(ownerId.current && ownerId.current!==session?.user?.id){
+          ++generation;resetAccount();setAuthChecking(true);
+        }
+        schedule();
       }
     });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
+    return ()=>{mounted=false;++generation;clearTimeout(timer);subscription.unsubscribe();};
+  }, [authAttempt]);
 
   useEffect(() => {
     if (!authChecking && userRole) window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + workspace);
   }, [workspace, authChecking, userRole]);
 
-  // Load feedbacks + stores
-  useEffect(() => {
-    if (!user || !userRole) return;
-    Promise.all([access.feedback ? loadFeedbacks() : Promise.resolve([]), (access.feedback || access.audit) ? loadStores() : Promise.resolve([])]).then(([fbs, sts]) => {
-      setFeedbacks(fbs);
-      setStores(sts);
-      setDbStatus("supabase");
+  // Load the feedback ledger only when a visible module needs it.
+  const needsLedger=!!access.feedback && (workspace==='feedback'||workspace==='overview');
+  const [ledgerFor,setLedgerFor]=useState('');
+  const dataKey=[user?.id,access.feedback,access.audit,retry].join('|');
+  const needsStores=!!(access.feedback||access.audit);
+  const request=useRef(0);
+  useEffect(()=>{
+    const seq=++request.current;
+    if(!user?.id||!userRole)return;
+    if(!needsStores){setStores([]);setFeedbacks([]);setDbStatus('supabase');return;}
+    if(!access.feedback){setFeedbacks([]);setLedgerFor('');}
+    if(ledgerFor===dataKey && dbStatus==='supabase')return;
+    let alive=true;
+    setDbStatus('loading');setLoadError('');
+    Promise.all([needsLedger?loadFeedbacks():null, loadStores()]).then(([fbs,sts])=>{
+      if(!alive||request.current!==seq)return;
+      if(fbs!==null){
+        if(!sts.some(s=>s.active!==false&&operatingStore(s)))throw new Error('Chưa tải được danh sách cửa hàng hoạt động.');
+        setFeedbacks(fbs);setLedgerFor(dataKey);
+      }
+      setStores(sts);setDbStatus('supabase');
+    }).catch(e=>{
+      if(alive&&request.current===seq){setDbStatus('error');setLoadError(e.message);}
     });
-  }, [user, userRole, access.feedback, access.audit]);
+    return ()=>{alive=false;};
+  }, [dataKey,needsLedger,needsStores,userRole]);
 
-  const handleSave = useCallback(async (fb) => {
-    const result = await saveFeedback(fb);
-    if (result) setDbStatus("supabase");
-    await writeLog(user?.email, user?.displayName || user?.email, fb.id ? "update" : "create", "feedback",
-      STORE_MAP[fb.storeId]?.name || fb.storeId, `${fb.errorType} | ${fb.date}`);
-    const list = await loadFeedbacks();
-    setFeedbacks(list);
-  }, [user]);
+  const handleSave=useCallback(async(fb,original)=>{
+    if(access.feedback!=='admin'||ownerId.current!==user.id)throw new Error('Phiên làm việc đã thay đổi.');
+    await saveFeedback(fb,original);
+    if(ownerId.current!==user.id)return;
+    setFeedbacks(prev=>[fb,...prev.filter(r=>r.id!==fb.id)].sort((a,b)=>b.date.localeCompare(a.date)||String(a.id).localeCompare(String(b.id))));
+    await writeLog(user.email,user.displayName||user.email,original?'update':'create','feedback',
+      stores.find(s=>s.id===fb.storeId)?.name||fb.storeId,fb.errorType+' | '+fb.date);
+  },[user,access.feedback,stores]);
 
-  const handleDelete = useCallback(async (id) => {
-    const fb = feedbacks.find(f => f.id === id);
-    await deleteFeedback(id);
-    await writeLog(user?.email, user?.displayName || user?.email, "delete", "feedback",
-      STORE_MAP[fb?.storeId]?.name || fb?.storeId, `${fb?.errorType} | ${fb?.date}`);
-    setFeedbacks(prev => prev.filter(f => f.id !== id));
-  }, [feedbacks, user]);
+  const handleDelete=useCallback(async fb=>{
+    if(access.feedback!=='admin'||ownerId.current!==user.id)throw new Error('Phiên làm việc đã thay đổi.');
+    await deleteFeedback(fb);
+    if(ownerId.current!==user.id)return;
+    setFeedbacks(prev=>prev.filter(r=>r.id!==fb.id));
+    await writeLog(user.email,user.displayName||user.email,'delete','feedback',
+      stores.find(s=>s.id===fb.storeId)?.name||fb.storeId,fb.errorType+' | '+fb.date);
+  },[user,access.feedback,stores]);
 
   // Đang check auth — chờ xong mới render
   if (authChecking) {
@@ -1610,12 +1651,21 @@ export default function App() {
   }
 
   // Chưa đăng nhập
+  const retryAuth=()=>{setAuthChecking(true);setAuthAttempt(n=>n+1);};
+  const problem=(message,action)=> <div className="audit-message error" role="alert" style={{margin:16}}>
+    {message} <button className="audit-btn" onClick={action}>Thử lại</button></div>;
+  if (!user && authError)return <div style={S.app}>{problem(authError,retryAuth)}</div>;
   if (!user) return <LoginScreen />;
+  if (!userRole && brandError)return <div style={S.app}>{problem(brandError,retryAuth)}<button className="audit-btn" onClick={signOut}>Đăng xuất</button></div>;
 
   // Đã đăng nhập nhưng không có quyền
   if (!userRole) return <AccessDenied user={user} authError={authError} onSignOut={signOut} />;
 
-  const switcher = <ModuleSwitcher access={access} user={user} selected={workspace} onSelect={setWorkspace} />;
+  const switcher = <><ModuleSwitcher access={access} user={user} selected={workspace} onSelect={setWorkspace} />
+    {brandError&&problem(brandError,()=>setAuthAttempt(n=>n+1))}
+    {loadError&&problem(loadError,()=>setRetry(n=>n+1))}</>;
+  if(workspace==='kymon'&&!access.kymon)return <div style={S.app}>{switcher}{!brandError&&<div className="audit-message">Tài khoản chưa có quyền Website Kỳ Môn.</div>}</div>;
+  if(needsLedger && (ledgerFor!==dataKey||dbStatus!=='supabase'))return <div style={S.app}>{switcher}{!loadError&&<div className="audit-empty" role="status">Đang tải dữ liệu feedback…</div>}</div>;
   if (workspace === "kymon" && access.kymon) return <div style={S.app}>{switcher}<WebsiteApp key={"kymon-" + user.id} user={user} role={access.kymon} onSignOut={signOut} api={kymonApi} /></div>;
   if (workspace === "website" && access.website) return <div style={S.app}>{switcher}<WebsiteApp user={user} role={access.website} onSignOut={signOut} internalStores={stores} /></div>;
   if (workspace === "audit" && access.audit) return <div style={S.app}>{switcher}<AuditApp stores={stores.map(enrichStore)} user={user} role={access.audit} onSignOut={signOut} /></div>;
@@ -1627,7 +1677,7 @@ export default function App() {
   const TABS = [
     { id: "dashboard", label: "📊 Dashboard" },
     { id: "timeline", label: "📅 Timeline" },
-    { id: "input", label: "➕ Nhập feedback" },
+    { id: "input", label: userRole==="admin"?"➕ Nhập feedback":"Danh sách feedback" },
     ...(userRole === "admin" ? [{ id: "history", label: "📋 Lịch sử" }] : []),
     ...(userRole === "admin" ? [{ id: "admin", label: "⚙️ Quản lý" }] : []),
   ];
@@ -1670,7 +1720,7 @@ export default function App() {
           />
         )}
         {tab === "history" && userRole === "admin" && <AuditLog />}
-        {tab === "admin" && userRole === "admin" && <AdminPanel user={user} userRole={userRole} stores={stores} onStoresChanged={() => loadStores().then(setStores)} />}
+        {tab === "admin" && userRole === "admin" && <AdminPanel user={user} userRole={userRole} stores={stores} onStoresChanged={setStores} />}
 
         <div style={{
           textAlign: "center", marginTop: 40, paddingTop: 16,

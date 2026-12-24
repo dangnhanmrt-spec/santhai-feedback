@@ -7,6 +7,15 @@ export default async function handler(req,res){
   const user=cron?null:await ownerFromRequest(req);if(!cron&&!user)return res.status(403).json({error:'Chỉ chủ hệ thống được dùng Sao lưu & khôi phục.'});
   if(action==='status'&&req.method==='GET')return res.status(200).json({configured:Boolean(process.env.BACKUP_DB_TOKEN&&process.env.BACKUP_BRIDGE_URL&&process.env.BACKUP_BRIDGE_SECRET),runs:await listRuns(req.headers.authorization),folderUrl:'https://drive.google.com/drive/folders/1ajGdKihv-eoSLRbyDplmxTV9so83jPj5'});
   if((action==='cron'&&cron)||(action==='run'&&req.method==='POST'&&user))return res.status(200).json(await runBackup(cron?'vercel-cron':user.email));
+  if(action==='verify'&&req.method==='POST'&&user){
+   const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
+   const runs=await listRuns(req.headers.authorization);
+   const run=runs.find(r=>r.id===body?.runId&&r.status==='completed'&&r.checksum);
+   if(!run)return res.status(404).json({error:'Chưa có bản sao hoàn tất để kiểm tra.'});
+   const snapshot=await readArchive(run);
+   const tables=Object.values(snapshot.tables);
+   return res.status(200).json({tables:tables.length,rows:tables.reduce((sum,rows)=>sum+rows.length,0)});
+  }
   if(action==='restore'&&req.method==='POST'&&user){
    const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
    if(body?.confirmation!=='KHOI PHUC'||typeof body.runId!=='string')return res.status(400).json({error:'Thiếu xác nhận khôi phục'});

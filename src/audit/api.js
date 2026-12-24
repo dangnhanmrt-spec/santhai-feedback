@@ -1,3 +1,4 @@
+import {writeHygiene,confirmed} from '../reliability.js';
 import {activeInspections} from './metrics.js';
 import {supabase} from '../supabaseAuth.js';
 export async function allRows(table, select='*', filter=q=>q) {
@@ -5,7 +6,7 @@ export async function allRows(table, select='*', filter=q=>q) {
   for(let offset=0;;offset+=500){const {data,error}=await filter(supabase.from(table).select(select)).range(offset,offset+499);if(error)throw error;rows.push(...data);if(data.length<500)break;}
   return rows;
 }
-export async function loadMyAccess(){const {data:{user},error:authError}=await supabase.auth.getUser();if(authError)throw authError;if(!user)return {};const {data,error}=await supabase.from('feedback_module_access').select('module,role').eq('email',user.email.toLowerCase());if(error)throw error;return Object.fromEntries(data.map(x=>[x.module,x.role]));}
+export async function loadMyAccess(expectedId){const {data:{user},error:authError}=await supabase.auth.getUser();if(authError)throw authError;if(!user||expectedId&&expectedId!==user.id)throw new Error('Phiên đăng nhập đã thay đổi.');const {data,error}=await supabase.from('feedback_module_access').select('module,role').eq('email',user.email.toLowerCase());if(error)throw error;return Object.fromEntries(data.map(x=>[x.module,x.role]));}
 export async function loadAudit(start,end){
   const [inspections,hygiene,categories,auditStores]=await Promise.all([
     allRows('audit_inspections','*,audit_violations(*)',q=>q.is('deleted_at',null).gte('audit_date',start).lte('audit_date',end).order('occurred_at',{ascending:false}).order('id')),
@@ -15,13 +16,14 @@ export async function loadAudit(start,end){
 export async function saveInspection({store,occurredAt,note,issues}){
   const {data,error}=await supabase.rpc('audit_save_inspection',{p_store:store,p_occurred_at:occurredAt,p_note:note,p_issues:issues});if(error)throw error;return data;
 }
-export async function saveHygiene(row){const {error}=await supabase.from('audit_hygiene').upsert({...row,source:'manual',source_keys:[],created_by:(await supabase.auth.getUser()).data.user?.id,updated_at:new Date().toISOString()},{onConflict:'store_id,audit_date,shift'});if(error)throw error;}
+export function saveHygiene(row,existing){return writeHygiene(supabase,row,existing);}
 export async function addType(name){const {error}=await supabase.from('audit_error_types').insert({name:name.trim()});if(error)throw error;}
-export async function toggleType(id,active){const {error}=await supabase.from('audit_error_types').update({active}).eq('id',id);if(error)throw error;}
+export function toggleType(id,active){return confirmed(supabase.from('audit_error_types').update({active}).eq('id',id).eq('active',!active),'Loại lỗi');}
 export async function backupRequest(action,body={}){
  const {data:{session}}=await supabase.auth.getSession();
- const r=await fetch('/api/backup?action='+action,{method:action==='status'?'GET':'POST',headers:{Authorization:'Bearer '+session?.access_token,'Content-Type':'application/json'},...(action==='status'?{}:{body:JSON.stringify(body)})});
- const result=await r.json();if(!r.ok)throw new Error(result.error||'Không thể xử lý backup');return result;
+ if(!session?.access_token)throw new Error('Vui lòng đăng nhập lại trước khi thao tác.');
+ const r=await fetch('/api/backup?action='+action,{signal:AbortSignal.timeout(action==='status'?20000:310000),method:action==='status'?'GET':'POST',headers:{Authorization:'Bearer '+session?.access_token,'Content-Type':'application/json'},...(action==='status'?{}:{body:JSON.stringify(body)})});
+ let result;try{result=await r.json();}catch{throw new Error('Máy chủ chưa xác nhận kết quả. Xem lại lịch sử trước khi thao tác tiếp.');}if(!r.ok)throw new Error(result.error||'Không thể xử lý backup');return result;
 }
 
 export async function removeAuditEntry({inspectionId,violationId=null,reason,expectedIssues}) {

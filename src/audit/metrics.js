@@ -21,12 +21,22 @@ export function summarize(stores, inspections, hygiene, categories=[]) {
   const storeIds=new Set(stores.map(s=>s.id));
   inspections=activeInspections(inspections).filter(i=>storeIds.has(i.store_id));
   const types=Object.fromEntries(categories.map(t=>[t.id,t.name]));
+  // Index once per report, preserving original record order in each store.
+  function indexByStore(items){
+    const index=new Map();
+    for(const row of items){
+      if(!index.has(row.store_id))index.set(row.store_id,[]);
+      index.get(row.store_id).push(row);
+    }
+    return index;
+  }
+  const visits=indexByStore(inspections), shifts=indexByStore(hygiene);
   const rows=stores.map(store=>{
-    const list=inspections.filter(i=>i.store_id===store.id);
+    const list=visits.get(store.id)||[];
     const eligible=list.filter(i=>i.counted_for_rate && i.source==='manual');
     const withIssues=list.filter(i=>i.audit_violations?.length);
     const bad=eligible.filter(i=>i.audit_violations?.length);
-    const checks=hygiene.filter(h=>h.store_id===store.id);
+    const checks=shifts.get(store.id)||[];
     const pass=checks.filter(h=>h.status==='pass').length;
     const fail=checks.filter(h=>h.status==='fail').length;
     return {...store,inspections:list.length,eligible:eligible.length,violating:bad.length,

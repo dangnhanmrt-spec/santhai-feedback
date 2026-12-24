@@ -39,8 +39,18 @@ export async function runBackup(actor){
   return {id,counts,sheetUrl:result.sheetUrl,archiveUrl:result.archiveUrl};
  }catch(e){await dbRpc('feedback_backup_log',{p_token:token,p_run:{id,status:'failed',triggered_by:actor,error:e.message}}).catch(()=>{});throw e;}
 }
+export function inspectArchive(raw,run){
+ if(!run.checksum || hash(raw)!==run.checksum)throw new Error('Checksum bản sao không khớp');
+ const data=JSON.parse(raw);
+ const counts=validateSnapshot(data);
+ const expected=run.counts;
+ if(!expected || Object.keys(expected).length!==Object.keys(counts).length ||
+    Object.entries(counts).some(([k,n])=>expected[k]!==n))
+   throw new Error('Số bảng hoặc số bản ghi không khớp với nhật ký sao lưu.');
+ return data;
+}
 export async function readArchive(run){
  const result=await bridge('read',{id:run.id,checksum:run.checksum});const raw=gunzipSync(Buffer.from(result.compressed,'base64'),{maxOutputLength:150*1024*1024}).toString('utf8');
- if(hash(raw)!==run.checksum)throw new Error('Checksum bản sao không khớp');const data=JSON.parse(raw);validateSnapshot(data);return data;
+ return inspectArchive(raw,run);
 }
 
