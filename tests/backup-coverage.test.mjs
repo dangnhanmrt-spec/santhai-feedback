@@ -75,3 +75,19 @@ test('Recovery rehearsal uses only local fixtures and stops on a damaged safety 
  damage=false;
  assert.equal(await handler(req,res),200);assert.equal(restores,1);
 });
+import {restoreRows,checkRestoreResult} from '../server/backup-core.js';
+test('Old manifests can still restore all ten operational tables, never website or access data',()=>{
+ for(const n of [15,18,26]){
+   const d=sample(n);
+   d.tables.feedbacks=[{id:'a'}];
+   d.tables.stores=[{id:'not-restored'}];
+   assert.equal(restoreRows(d.tables),1);
+   delete d.tables.audit_hygiene;
+   assert.throws(()=>restoreRows(d.tables));
+ }
+});
+test('Unconfirmed or partial restore cannot be reported as success',()=>{
+ for(const result of [null,{},false,{restored:0},{restored:'1'},{restored:2}])
+   assert.throws(()=>checkRestoreResult(result,1));
+ assert.equal(checkRestoreResult({restored:1},1).restored,1);
+});

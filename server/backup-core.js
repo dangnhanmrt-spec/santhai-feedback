@@ -92,3 +92,16 @@ export async function readArchive(run){
  return inspectArchive(raw,run);
 }
 
+
+const restoreScope=['audit_stores','audit_error_types','audit_import_batches','audit_inspections',
+ 'audit_violations','audit_hygiene','audit_import_cells','feedbacks','audit_log_feedback','audit_activity_log'];
+export function restoreRows(tables) {
+  if(restoreScope.some(name=>!Array.isArray(tables?.[name])))
+    throw Error('Tệp thiếu bảng Feedback hoặc Audit. Đã dừng trước khi ghi.');
+  return restoreScope.reduce((n,name)=>n+tables[name].length,0);
+}
+export function checkRestoreResult(result,expected) {
+  if(result?.restored!==expected)
+    throw Error('Chưa đối chiếu được số bản ghi sau khôi phục. Kiểm tra nhật ký trước khi thao tác tiếp.');
+  return result;
+}
