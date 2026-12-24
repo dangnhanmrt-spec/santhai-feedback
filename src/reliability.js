@@ -15,8 +15,8 @@ export function boundedFetch(input, init = {}) {
   });
 }
 
-export async function confirmed(query, label) {
-  const {data, error} = await query.select('id').maybeSingle();
+export async function confirmed(query, label, columns='id') {
+  const {data, error} = await query.select(columns).maybeSingle();
   if (error) throw new Error(error.code === '23505'
     ? 'Bản ghi đã tồn tại. Tải lại để kiểm tra trước khi lưu tiếp.'
     : 'Chưa xác nhận được thay đổi. Kiểm tra lại dữ liệu trước khi thử lại. ' + error.message);
@@ -55,4 +55,28 @@ export async function writeHygiene(client, row, existing) {
     .eq('updated_at',existing.updated_at).eq('store_id',row.store_id).eq('audit_date',row.audit_date).eq('shift',row.shift)
     : table.insert(payload);
   return confirmed(q,'Kết quả ca');
+}
+
+// Compare the role shown when the form was opened, including the absence of a grant.
+export async function changeModuleRole(client,email,module,previous,role) {
+  if(previous===role)return;
+  const table=client.from('feedback_module_access');
+  const write=previous==='none'
+    ? table.insert({email,module,role})
+    : (role==='none'?table.delete():table.update({role}))
+      .eq('email',email).eq('module',module).eq('role',previous);
+  const {error,data}=await write.select('email,module,role').maybeSingle();
+  if(error||data?.email!==email||data.module!==module||data.role!==(role==='none'?previous:role))
+    throw Error('Chưa xác nhận được thay đổi quyền. Tải lại danh sách trước khi thử lại.');
+}
+
+export async function compareFeedback(client,original,next) {
+  if(!original?.id||!original.createdAt||(next&&next.id!==original.id))
+    throw Error('Tải lại feedback gốc trước khi thao tác.');
+  const {data,error}=await client.rpc('feedback_compare_write',{
+    p_original:{...feedbackPayload(original),created_at:original.createdAt},
+    p_next:next,p_delete:next===null
+  });
+  if(error||data!==original.id)throw Error('Chưa xác nhận được thay đổi feedback. Tải lại để kiểm tra.');
+  return {id:data};
 }

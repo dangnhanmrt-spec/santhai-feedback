@@ -1,3 +1,4 @@
+import {changeModuleRole} from '../reliability.js';
 import {supabase} from '../supabaseAuth.js';
 import {historyQuery} from './model.js';
 async function result(request){const {data,error}=await request;if(error)throw new Error(error.code==='23505'?'Link Maps hoặc mã nội bộ đã được dùng cho một cửa hàng khác.':error.message);return data;}
@@ -28,5 +29,5 @@ export const websiteApi={
  async access(){return result(supabase.from('feedback_module_access').select('email,role').eq('module','website'));},
  async permissions(){return result(supabase.from('feedback_module_access').select('email,module,role').order('email'));},
  async addMember(email){return result(supabase.from('feedback_app_members').upsert({email},{onConflict:'email',ignoreDuplicates:true}));},
- async grant(email,role){return result(role==='none'?supabase.from('feedback_module_access').delete().eq('email',email).eq('module','website'):supabase.from('feedback_module_access').upsert({email,module:'website',role},{onConflict:'email,module'}));},
+ async grant(email,role,previous){return changeModuleRole(supabase,email,'website',previous,role);},
 };

@@ -1,4 +1,4 @@
-import {dbRpc,listRuns,ownerFromRequest,readArchive,runBackup,safeEqual} from '../server/backup-core.js';
+import {missingTables,dbRpc,listRuns,ownerFromRequest,readArchive,runBackup,safeEqual} from '../server/backup-core.js';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const action=req.query?.action||new URL(req.url,'https://local.invalid').searchParams.get('action')||'status';
@@ -14,14 +14,19 @@ export default async function handler(req,res){
    if(!run)return res.status(404).json({error:'Chưa có bản sao hoàn tất để kiểm tra.'});
    const snapshot=await readArchive(run);
    const tables=Object.values(snapshot.tables);
-   return res.status(200).json({tables:tables.length,rows:tables.reduce((sum,rows)=>sum+rows.length,0)});
+   return res.status(200).json({tables:tables.length,rows:tables.reduce((sum,rows)=>sum+rows.length,0),missing:missingTables(snapshot)});
   }
   if(action==='restore'&&req.method==='POST'&&user){
    const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
    if(body?.confirmation!=='KHOI PHUC'||typeof body.runId!=='string')return res.status(400).json({error:'Thiếu xác nhận khôi phục'});
    const runs=await listRuns(req.headers.authorization);const run=runs.find(r=>r.id===body.runId&&r.status==='completed'&&r.checksum);
    if(!run)return res.status(404).json({error:'Không tìm thấy bản sao hợp lệ trong lịch sử gần đây'});
-   const data=await readArchive(run);await runBackup('before-restore:'+user.email);
+   const data=await readArchive(run);
+   const before=await runBackup('before-restore:'+user.email);
+   if(!before.archiveUrl||!before.sheetUrl)throw Error('Chưa xác nhận được bản sao trước khôi phục.');
+   const saved=(await listRuns(req.headers.authorization)).find(r=>r.id===before.id&&r.status==='completed');
+   if(!saved)throw Error('Chưa xác nhận được nhật ký trước khôi phục.');
+   await readArchive(saved);
    const result=await dbRpc('feedback_restore_snapshot',{p_token:process.env.BACKUP_DB_TOKEN,p_snapshot:data,p_actor:user.email});
    return res.status(200).json(result);
   }

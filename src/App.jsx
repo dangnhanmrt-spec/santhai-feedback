@@ -1640,7 +1640,8 @@ export default function App() {
 
   const handleSave=useCallback(async(fb,original)=>{
     if(access.feedback!=='admin'||ownerId.current!==user.id)throw new Error('Phiên làm việc đã thay đổi.');
-    await saveFeedback(fb,original);
+    const saved=await saveFeedback(fb,original);
+    fb={...fb,createdAt:original?.createdAt??saved?.created_at};
     if(ownerId.current!==user.id)return;
     setFeedbacks(prev=>[fb,...prev.filter(r=>r.id!==fb.id)].sort((a,b)=>b.date.localeCompare(a.date)||String(a.id).localeCompare(String(b.id))));
     await writeLog(user.email,user.displayName||user.email,original?'update':'create','feedback',

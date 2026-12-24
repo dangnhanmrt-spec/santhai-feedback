@@ -1,4 +1,4 @@
-import { confirmed, feedbackPayload, matchFeedback, checkFeedback } from './reliability.js';
+import { compareFeedback, confirmed, feedbackPayload, matchFeedback, checkFeedback } from './reliability.js';
 import { supabase } from './supabaseAuth.js';
 export { supabase, signInWithGoogle, signOut, getSession, onAuthChange, checkEmailAccess } from './supabaseAuth.js';
 
@@ -51,14 +51,16 @@ export async function loadFeedbacks() {
 export async function saveFeedback(fb, original=null) {
   const payload=feedbackPayload(fb);
   const table=supabase.from('feedbacks');
-  if (!original) return confirmed(table.insert(payload),'Feedback');
+  if (!original) return confirmed(table.insert(payload),'Feedback','id,created_at');
   if(original.id!==fb.id) throw new Error('Feedback gốc không khớp.');
+  if(import.meta.env?.VITE_FEEDBACK_COMPARE_WRITE==='1')return compareFeedback(supabase,original,payload);
   await checkFeedback(supabase,original);
   delete payload.id;
   return confirmed(matchFeedback(table.update(payload), original),'Feedback');
 }
 
 export async function deleteFeedback(original) {
+  if(import.meta.env?.VITE_FEEDBACK_COMPARE_WRITE==='1')return compareFeedback(supabase,original,null);
   await checkFeedback(supabase,original);
   return confirmed(matchFeedback(supabase.from('feedbacks').delete(),original),'Feedback');
 }

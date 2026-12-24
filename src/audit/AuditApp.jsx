@@ -1,3 +1,4 @@
+import {changeModuleRole} from '../reliability.js';
 import {operatingStore} from '../operatingStores.js';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from '../supabaseAuth.js';
@@ -171,9 +172,12 @@ export function AccessManager({user,module='audit'}){
  const [expanded,setExpanded]=useState('');const [rows,setRows]=useState([]);const [members,setMembers]=useState([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const owner=user.email==='dangnhan.mrt@gmail.com';
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{const [m,a]=await Promise.all([allRows('feedback_app_members','*',q=>q.order('email')),allRows('feedback_module_access','*',q=>q.order('email').order('module'))]);setMembers(m);setRows(a);}catch(e){setError(e.message);}finally{setLoading(false);}},[]);
  useEffect(()=>{refresh();},[refresh]);
- async function setRole(email,role){setError('');setBusy(true);try{if(role==='none'){const {error}=await supabase.from('feedback_module_access').delete().eq('email',email).eq('module',module);if(error)throw error;}else{const {error}=await supabase.from('feedback_module_access').upsert({email,module,role},{onConflict:'email,module'});if(error)throw error;}await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
+ async function setRole(email,role){setError('');setBusy(true);try{
+   const previous=rows.find(r=>r.email===email&&r.module===module)?.role||'none';
+   await changeModuleRole(supabase,email,module,previous,role);
+   await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
  return <section className="audit-panel"><h2>Quyền {module==='audit'?'Audit nội bộ':'Feedback khách hàng'}</h2>
-  <div className="audit-muted">Đổi quyền của bộ phận hiện tại ở cột giữa. Mở Quyền chi tiết để xem các chức năng tương ứng của từng tài khoản.</div><ErrorMessage error={error}/>
+  <div className="audit-muted">Đổi quyền của bộ phận hiện tại ở cột giữa. Mở Quyền chi tiết để xem các chức năng tương ứng của từng tài khoản.</div><ErrorMessage error={error}/>{error&&<button className="audit-btn" disabled={busy||loading} onClick={refresh}>Tải lại phân quyền</button>}
   {loading?<div className="access-loading" role="status">Đang tải phân quyền...</div>:!error&&<div className="audit-scroll" style={{marginTop:15}}><table className="audit-table access-table"><thead><tr><th>Tài khoản</th><th>Quyền {module==='audit'?'Audit':'Feedback'}</th><th>Quyền chi tiết</th></tr></thead><tbody>{members.map((m,index)=>{
    const role=rows.find(r=>r.email===m.email&&r.module===module)?.role||'none';
    const detailsId='access-'+module+'-'+index;
