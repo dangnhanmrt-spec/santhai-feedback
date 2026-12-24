@@ -1272,7 +1272,6 @@ function AuditLog() {
   const [loading, setLoading] = useState(true);
   const [limit, setLimit] = useState(30);
 
-  const [ledgerFor,setLedgerFor]=useState('');
   const [loadError,setLoadError]=useState('');
   const seq=useRef(0);
   async function refresh() {
@@ -1510,6 +1509,7 @@ export default function App() {
     return allFeedbacks.filter(f=>ids.has(f.storeId));
   },[allFeedbacks,stores]);
   const [tab, setTab] = useState("dashboard");
+  const [ledgerFor,setLedgerFor]=useState('');
   const [dbStatus, setDbStatus] = useState("loading");
   const [loadError,setLoadError]=useState('');
   const [retry,setRetry]=useState(0);

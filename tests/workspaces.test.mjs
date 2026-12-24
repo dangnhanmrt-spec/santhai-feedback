@@ -13,7 +13,7 @@ const result=await build({
   export {default as Website,MenuManager,StoreForm,ImageMenus} from './src/website/WebsiteApp.jsx';
   export {ModuleSwitcher,CompactOverview,BackupPanel} from './src/audit/Workspace.jsx';
   export {default as Audit} from './src/audit/AuditApp.jsx';
-  export {InputFeedback} from './src/App.jsx';
+  export {default as Root,InputFeedback} from './src/App.jsx';
  `,resolveDir:process.cwd(),loader:'jsx'},
  bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',external:['react','react/*'],loader:{'.css':'empty'},
  plugins:[{name:'isolated',setup(b){
@@ -21,7 +21,12 @@ const result=await build({
      contents:readFileSync(path,'utf8')+'\nexport {MenuManager,ImageMenus,StoreForm};',loader:'jsx'
    }));
    b.onLoad({filter:/[\\/]App\.jsx$/},({path})=>({
-     contents:readFileSync(path,'utf8')+'\nexport {InputFeedback};',loader:'jsx'
+     contents:readFileSync(path,'utf8')
+       .replace('setUser] = useState(undefined)','setUser] = useState(window.fixture.user)')
+       .replace('setUserRole] = useState(null)','setUserRole] = useState(window.fixture.role)')
+       .replace('setAccess] = useState({})','setAccess] = useState(window.fixture.access)')
+       .replace('setAuthChecking] = useState(true)','setAuthChecking] = useState(false)')
+       +'\nexport {InputFeedback};',loader:'jsx'
    }));
    b.onLoad({filter:/supabaseAuth\.js$/},()=>({contents:'export const supabase={},signInWithGoogle=null,signOut=null,getSession=null,onAuthChange=null,checkEmailAccess=null;'}));
    b.onLoad({filter:/InternalApps\.jsx$/},()=>({contents:'export default function InternalApps(){return null}'}));
@@ -94,4 +99,13 @@ test('Store counts stay pending until Audit and both websites finish loading',()
    const site=html(Website,{...ctx,api});
    assert.doesNotMatch(site,/0 đang hiển thị|0 đang ẩn/);
  }
+});
+test('Authenticated root mounts all six routes after session resolution',()=>{
+ const prior=globalThis.window;
+ try {
+  for(const [route,label] of Object.entries({feedback:'Đang tải dữ liệu feedback',overview:'Tổng quan chất lượng',audit:'SanThai Audit',website:'trasuasanthai.com',kymon:'trasuakymon.com',backup:'Sao lưu tự động'})){
+   globalThis.window={location:{hash:'#'+route},fixture:{user:{...owner,id:'fixture'},role:'admin',access}};
+   assert.ok(html(mod.exports.Root,{}).includes(label),route);
+  }
+ } finally {if(prior===undefined)delete globalThis.window;else globalThis.window=prior;}
 });
