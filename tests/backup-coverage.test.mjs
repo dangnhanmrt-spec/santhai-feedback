@@ -44,9 +44,10 @@ import {hash} from '../server/backup-core.js';
 import {gzipSync} from 'node:zlib';
 test('Recovery rehearsal uses only local fixtures and stops on a damaged safety copy',async t=>{
  const prev=global.fetch;
- const keys=['BACKUP_BRIDGE_URL','BACKUP_BRIDGE_SECRET','BACKUP_DB_TOKEN'];
+ const keys=['FEEDBACK_EXPORT_SERVER_KEY','BACKUP_BRIDGE_URL','BACKUP_BRIDGE_SECRET','BACKUP_DB_TOKEN'];
  const saved=keys.map(k=>process.env[k]);
  t.after(()=>{global.fetch=prev;keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i]})});
+ delete process.env.FEEDBACK_EXPORT_SERVER_KEY;
  process.env.BACKUP_BRIDGE_URL='https://script.google.com/macros/s/mock/exec';
  process.env.BACKUP_BRIDGE_SECRET=process.env.BACKUP_DB_TOKEN='mock';
  const d=sample(),raw=JSON.stringify(d),compressed=gzipSync(raw).toString('base64');

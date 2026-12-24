@@ -63,13 +63,23 @@ async function bridge(action,payload){
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,signature}),signal:AbortSignal.timeout(270000)});
  if(!r.ok)throw new Error('Google Drive không phản hồi thành công');let result;try{result=await r.json();}catch{throw new Error('Google Drive cần hoàn tất cấp quyền backup');}if(!result.ok)throw new Error(result.error||'Backup Google Drive thất bại');return result;
 }
+export async function exportSnapshot(token,serverKey){
+ if(!/^[a-f0-9]{64}$/.test(serverKey||''))throw Error('Thiếu xác thực máy chủ sao lưu.');
+ const response=await fetch(SUPABASE_URL+'/functions/v1/feedback-export-server',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
+   headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY,'Content-Type':'application/json','x-export-key':serverKey},
+   body:JSON.stringify({p_token:token})
+ });
+ if(!response.ok)throw Error('Máy chủ chưa xác nhận bản sao mở rộng ('+response.status+').');
+ return response.json();
+}
 export async function runBackup(actor){
  const token=process.env.BACKUP_DB_TOKEN;if(!token)throw new Error('Chưa cấu hình kết nối backup database');
  if(!process.env.BACKUP_BRIDGE_URL)throw new Error('Chưa kết nối Google Drive cho backup tự động');
  const id=await dbRpc('feedback_backup_begin',{p_token:token,p_actor:actor});
  try{
-  const extended=process.env.FEEDBACK_BACKUP_EXTENDED==='1';
-  const snapshot=await dbRpc(extended?'feedback_backup_snapshot_extended':'feedback_backup_snapshot',{p_token:token});
+  const extended=!!process.env.FEEDBACK_EXPORT_SERVER_KEY;
+  const snapshot=extended?await exportSnapshot(token,process.env.FEEDBACK_EXPORT_SERVER_KEY):await dbRpc('feedback_backup_snapshot',{p_token:token});
   const counts=validateNewBackup(snapshot,extended);const raw=JSON.stringify(snapshot);const checksum=hash(raw);
   const result=await bridge('save',{id,checksum,compressed:gzipSync(raw).toString('base64'),counts});
   if(result.checksum!==checksum||JSON.stringify(result.counts)!==JSON.stringify(counts))throw new Error('Đối chiếu bản sao Google Sheets không khớp');
